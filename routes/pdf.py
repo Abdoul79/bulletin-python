@@ -1,4 +1,5 @@
 from flask import Blueprint, render_template, make_response, session, redirect, url_for, flash, request
+from sqlalchemy import func
 from models import db, Classe, Matiere, Eleve, Note, Ecole
 from utils import login_required, calculer_classement, get_eleve_rang
 import zipfile
@@ -29,19 +30,32 @@ pdf_ar_bp = Blueprint('pdf_ar', __name__, url_prefix='/bulletin_ar')
 # ============================================================================
 
 def _calculer_moyenne_classe(classe_id):
-    """Calcule la moyenne générale de la classe"""
-    eleves = Eleve.query.filter_by(classe_id=classe_id).all()
-    moyennes_eleves = []
-    
-    for eleve in eleves:
-        notes_eleve = Note.query.filter_by(eleve_id=eleve.id, statut='active').all()
-        if notes_eleve:
-            moyenne = sum([n.note for n in notes_eleve]) / len(notes_eleve)
-            moyennes_eleves.append(moyenne)
-    
+    """
+    Calcule la moyenne générale de la classe (1 seule requête SQL).
+    Moyenne des moyennes de chaque élève (toutes notes actives confondues).
+    """
+    rows = (
+        db.session.query(func.avg(Note.note))
+        .join(Eleve, Eleve.id == Note.eleve_id)
+        .filter(
+            Eleve.classe_id == classe_id,
+            Eleve.archive == False,  # noqa: E712
+            Note.statut == 'active',
+        )
+        .group_by(Note.eleve_id)
+        .all()
+    )
+    moyennes_eleves = [float(r[0]) for r in rows if r[0] is not None]
+
     if moyennes_eleves:
         return round(sum(moyennes_eleves) / len(moyennes_eleves), 2)
     return 0.0
+
+
+def _charger_matieres(classe_id):
+    """Retourne {matiere_id: nom} pour une classe (1 requête)"""
+    matieres = Matiere.query.filter_by(classe_id=classe_id).all()
+    return {m.id: m.nom for m in matieres}
 
 
 def _generer_appreciation(moyenne):
@@ -76,23 +90,30 @@ def _generer_appreciation_ar(moyenne):
         return "نتائج مقلقة، يُوصى بمتابعة خاصة."
 
 
-def _preparer_donnees_bulletin(eleve):
-    """Prépare les données communes pour un bulletin"""
+def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, matiere_dict=None):
+    """
+    Prépare les données communes pour un bulletin.
+
+    Pour la génération en masse (ZIP), passez `classement`, `moyenne_classe`
+    et `matiere_dict` calculés UNE SEULE FOIS avant la boucle : cela évite
+    de refaire les mêmes requêtes pour chaque élève.
+    """
     classe = eleve.classe
-    matieres = Matiere.query.filter_by(classe_id=classe.id).all()
-    matiere_dict = {m.id: m.nom for m in matieres}
+
+    if matiere_dict is None:
+        matiere_dict = _charger_matieres(classe.id)
 
     trimestres = ['T1', 'T2', 'T3']
     notes_data = {t: {} for t in trimestres}
 
-    for trimestre in trimestres:
-        notes = Note.query.filter_by(
-            eleve_id=eleve.id,
-            trimestre=trimestre,
-            statut='active'
-        ).all()
-        for note in notes:
-            notes_data[trimestre][note.matiere_id] = note.note
+    # 1 seule requête au lieu de 3
+    toutes_notes = Note.query.filter(
+        Note.eleve_id == eleve.id,
+        Note.statut == 'active',
+        Note.trimestre.in_(trimestres),
+    ).all()
+    for note in toutes_notes:
+        notes_data[note.trimestre][note.matiere_id] = note.note
 
     moyennes = {}
     for trimestre in trimestres:
@@ -116,8 +137,10 @@ def _preparer_donnees_bulletin(eleve):
     matieres_notes_t2 = get_matiere_notes(notes_data['T2'])
     matieres_notes_t3 = get_matiere_notes(notes_data['T3'])
 
-    rang, total_eleves = get_eleve_rang(eleve.id, classe.id)
-    moyenne_classe = _calculer_moyenne_classe(classe.id)
+    rang, total_eleves = get_eleve_rang(eleve.id, classe.id, classement=classement)
+
+    if moyenne_classe is None:
+        moyenne_classe = _calculer_moyenne_classe(classe.id)
 
     return {
         'eleve': eleve,
@@ -142,7 +165,7 @@ def safe_filename_header(filename_ascii, filename_utf8=None):
     """
     # Nettoyer le nom ASCII
     filename_ascii = filename_ascii.replace(' ', '_').replace('/', '_').replace('\\', '_')
-    
+
     # Supprimer les caractères non-ASCII
     clean_ascii = ""
     for char in filename_ascii:
@@ -150,10 +173,10 @@ def safe_filename_header(filename_ascii, filename_utf8=None):
             clean_ascii += char
         else:
             clean_ascii += "_"
-    
+
     if not clean_ascii.strip("._"):
         clean_ascii = "document.pdf"
-    
+
     if filename_utf8:
         # Nettoyer le nom UTF-8
         filename_utf8 = filename_utf8.replace(' ', '_').replace('/', '_').replace('\\', '_')
@@ -172,15 +195,19 @@ def safe_filename_header(filename_ascii, filename_utf8=None):
 @login_required
 def generer_bulletin_pdf(eleve_id):
     """Génération du bulletin PDF pour un élève (français)"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible. WeasyPrint n'est pas correctement installe.", "error")
         flash("Vous pouvez utiliser la previsualisation HTML a la place.", "info")
         return redirect(url_for('pdf.preview_bulletin', eleve_id=eleve_id))
-    
-    eleve = Eleve.query.get_or_404(eleve_id)
+
+    eleve = Eleve.query.filter_by(
+        id=eleve_id,
+        archive=False
+    ).first_or_404()
+
     classe = eleve.classe
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
@@ -192,13 +219,13 @@ def generer_bulletin_pdf(eleve_id):
         qr_info = obtenir_ou_creer_verif(eleve.id, classe.id, classe.annee_scolaire)
         html = render_template('bulletin_pdf.html', **donnees, qr_info=qr_info)
         pdf = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-        
+
         response = make_response(pdf)
         response.headers['Content-Type'] = 'application/pdf'
-        
+
         filename = f"bulletin_{eleve.prenom}_{eleve.nom}_{classe.nom}_{classe.annee_scolaire}.pdf"
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(filename)
-        
+
         return response
 
     except Exception as e:
@@ -211,10 +238,14 @@ def generer_bulletin_pdf(eleve_id):
 @login_required
 def preview_bulletin(eleve_id):
     """Prévisualisation HTML du bulletin (français)"""
-    
-    eleve = Eleve.query.get_or_404(eleve_id)
+
+    eleve = Eleve.query.filter_by(
+        id=eleve_id,
+        archive=False
+    ).first_or_404()
+
     classe = eleve.classe
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
@@ -222,7 +253,7 @@ def preview_bulletin(eleve_id):
     donnees = _preparer_donnees_bulletin(eleve)
     donnees['appreciation'] = _generer_appreciation(donnees['moyenne'])
     donnees['weasyprint_available'] = WEASYPRINT_AVAILABLE
-     
+
     qr_info = obtenir_ou_creer_verif(eleve.id, classe.id, classe.annee_scolaire)
     return render_template('bulletin_preview.html', **donnees, qr_info=qr_info)
 
@@ -231,56 +262,71 @@ def preview_bulletin(eleve_id):
 @login_required
 def generer_bulletins_classe(classe_id):
     """Génère un ZIP avec tous les bulletins de la classe (ordre alphabétique - français)"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible. WeasyPrint n'est pas correctement installe.", "error")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
-    
+
     classe = Classe.query.get_or_404(classe_id)
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
-    
+
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).order_by(Eleve.nom, Eleve.prenom).all()
-    
+
     if not eleves:
         flash("Aucun eleve dans cette classe.", "warning")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
-    
+
     try:
+        # Calculs communs faits UNE SEULE FOIS pour toute la classe
+        classement_data = calculer_classement(classe_id)
+        moyenne_classe = _calculer_moyenne_classe(classe_id)
+        matiere_dict = _charger_matieres(classe_id)
+
         zip_buffer = io.BytesIO()
-        
+        nb_ok = 0
+        echecs = []
+
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
             for eleve in eleves:
                 try:
-                    donnees = _preparer_donnees_bulletin(eleve)
+                    donnees = _preparer_donnees_bulletin(
+                        eleve,
+                        classement=classement_data,
+                        moyenne_classe=moyenne_classe,
+                        matiere_dict=matiere_dict,
+                    )
                     donnees['appreciation'] = _generer_appreciation(donnees['moyenne'])
-                    
-                    
+
                     html = render_template('bulletin_pdf.html', **donnees)
                     pdf_data = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-                    
+
                     filename = f"bulletin_{eleve.prenom}_{eleve.nom}.pdf"
                     filename = filename.replace(' ', '_').replace('/', '_')
-                    
+
                     zip_file.writestr(filename, pdf_data)
-                    
+                    nb_ok += 1
+
                 except Exception as e:
                     print(f"Erreur pour l'eleve {eleve.prenom} {eleve.nom}: {e}")
+                    echecs.append(f"{eleve.prenom} {eleve.nom}")
                     continue
-        
+
         zip_buffer.seek(0)
-        
+
         zip_filename = f"bulletins_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d')}.zip"
-        
+
         response = make_response(zip_buffer.getvalue())
         response.headers['Content-Type'] = 'application/zip'
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(zip_filename)
-        
-        flash(f"Bulletins generes avec succes pour {len(eleves)} eleve(s).", "success")
+
+        flash(f"Bulletins generes avec succes pour {nb_ok} eleve(s).", "success")
+        if echecs:
+            flash(f"Echec pour : {', '.join(echecs)}", "warning")
         return response
-        
+
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins : {str(e)}", "error")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
@@ -290,65 +336,79 @@ def generer_bulletins_classe(classe_id):
 @login_required
 def generer_bulletins_classe_classee(classe_id):
     """Génère un ZIP avec tous les bulletins triés par classement (français)"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible. WeasyPrint n'est pas correctement installe.", "error")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
-    
+
     classe = Classe.query.get_or_404(classe_id)
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
-    
+
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    
+
     if not eleves:
         flash("Aucun eleve dans cette classe.", "warning")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
-    
+
     try:
+        # Calculs communs faits UNE SEULE FOIS pour toute la classe
         classement_data = calculer_classement(classe_id)
-        
+
         if not classement_data:
             flash("Impossible de calculer le classement : aucune note disponible.", "warning")
             return redirect(url_for('main.voir_classe', classe_id=classe_id))
-        
+
+        moyenne_classe = _calculer_moyenne_classe(classe_id)
+        matiere_dict = _charger_matieres(classe_id)
+
         zip_buffer = io.BytesIO()
-        
+        nb_ok = 0
+        echecs = []
+
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
             for rang, (eleve_id, moyenne_generale, eleve) in enumerate(classement_data, 1):
                 try:
-                    donnees = _preparer_donnees_bulletin(eleve)
+                    donnees = _preparer_donnees_bulletin(
+                        eleve,
+                        classement=classement_data,
+                        moyenne_classe=moyenne_classe,
+                        matiere_dict=matiere_dict,
+                    )
                     donnees['rang'] = rang
                     donnees['total_eleves'] = len(classement_data)
                     donnees['moyenne'] = moyenne_generale
                     donnees['appreciation'] = _generer_appreciation(moyenne_generale)
-                    
 
                     html = render_template('bulletin_pdf.html', **donnees)
                     pdf_data = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-                    
+
                     filename = f"{rang:02d}_{eleve.prenom}_{eleve.nom}_({moyenne_generale:.2f}).pdf"
                     filename = filename.replace(' ', '_').replace('/', '_')
-                    
+
                     zip_file.writestr(filename, pdf_data)
-                    
+                    nb_ok += 1
+
                 except Exception as e:
                     print(f"Erreur pour l'eleve {eleve.prenom} {eleve.nom}: {e}")
+                    echecs.append(f"{eleve.prenom} {eleve.nom}")
                     continue
-        
+
         zip_buffer.seek(0)
-        
+
         zip_filename = f"bulletins_classes_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d_%H%M')}.zip"
-        
+
         response = make_response(zip_buffer.getvalue())
         response.headers['Content-Type'] = 'application/zip'
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(zip_filename)
-        
-        flash(f"Bulletins generes avec succes pour {len(classement_data)} eleve(s) classes par rang.", "success")
+
+        flash(f"Bulletins generes avec succes pour {nb_ok} eleve(s) classes par rang.", "success")
+        if echecs:
+            flash(f"Echec pour : {', '.join(echecs)}", "warning")
         return response
-        
+
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins : {str(e)}", "error")
         return redirect(url_for('main.voir_classe', classe_id=classe_id))
@@ -362,15 +422,19 @@ def generer_bulletins_classe_classee(classe_id):
 @login_required
 def preview_bulletin_ar(eleve_id):
     """Prévisualisation HTML du bulletin en arabe"""
-    
+
     ecole = Ecole.query.get(session['ecole_id'])
     if not ecole or ecole.type_ecole != 'franco-arabe':
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
 
-    eleve = Eleve.query.get_or_404(eleve_id)
+    eleve = Eleve.query.filter_by(
+        id=eleve_id,
+        archive=False
+    ).first_or_404()
+
     classe = eleve.classe
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard_ar'))
@@ -387,7 +451,7 @@ def preview_bulletin_ar(eleve_id):
 @login_required
 def generer_bulletin_pdf_ar(eleve_id):
     """Génération du bulletin PDF en arabe"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible. WeasyPrint n'est pas correctement installe.", "error")
         return redirect(url_for('pdf_ar.preview_bulletin_ar', eleve_id=eleve_id))
@@ -397,9 +461,13 @@ def generer_bulletin_pdf_ar(eleve_id):
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard'))
 
-    eleve = Eleve.query.get_or_404(eleve_id)
+    eleve = Eleve.query.filter_by(
+        id=eleve_id,
+        archive=False
+    ).first_or_404()
+
     classe = eleve.classe
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard_ar'))
@@ -411,18 +479,18 @@ def generer_bulletin_pdf_ar(eleve_id):
         qr_info = obtenir_ou_creer_verif(eleve.id, classe.id, classe.annee_scolaire)
         html = render_template('bulletin_pdf_ar.html', **donnees, qr_info=qr_info)
         pdf = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-        
+
         response = make_response(pdf)
         response.headers['Content-Type'] = 'application/pdf'
-        
+
         # Nom ASCII pour compatibilité
         filename_ascii = f"bulletin_ar_{eleve.prenom}_{eleve.nom}_{classe.nom}_{classe.annee_scolaire}.pdf"
         # Nom en arabe pour les navigateurs modernes
         filename_utf8 = f"نشرة_{eleve.prenom}_{eleve.nom}_{classe.nom}_{classe.annee_scolaire}.pdf"
-        
+
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(filename_ascii, filename_utf8)
         return response
-        
+
     except Exception as e:
         flash(f"Erreur lors de la generation du PDF: {str(e)}", "error")
         return redirect(url_for('pdf_ar.preview_bulletin_ar', eleve_id=eleve_id))
@@ -432,7 +500,7 @@ def generer_bulletin_pdf_ar(eleve_id):
 @login_required
 def generer_bulletins_classe_ar(classe_id):
     """Génère un ZIP avec bulletins par ordre alphabétique (arabe)"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible.", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
@@ -443,53 +511,69 @@ def generer_bulletins_classe_ar(classe_id):
         return redirect(url_for('main.dashboard'))
 
     classe = Classe.query.get_or_404(classe_id)
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard_ar'))
 
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).order_by(Eleve.nom, Eleve.prenom).all()
-    
+
     if not eleves:
         flash("Aucun eleve dans cette classe.", "warning")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
 
     try:
+        # Calculs communs faits UNE SEULE FOIS pour toute la classe
+        classement_data = calculer_classement(classe_id)
+        moyenne_classe = _calculer_moyenne_classe(classe_id)
+        matiere_dict = _charger_matieres(classe_id)
+
         zip_buffer = io.BytesIO()
-        
+        nb_ok = 0
+        echecs = []
+
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
             for eleve in eleves:
                 try:
-                    donnees = _preparer_donnees_bulletin(eleve)
+                    donnees = _preparer_donnees_bulletin(
+                        eleve,
+                        classement=classement_data,
+                        moyenne_classe=moyenne_classe,
+                        matiere_dict=matiere_dict,
+                    )
                     donnees['appreciation'] = _generer_appreciation_ar(donnees['moyenne'])
-                    
+
                     html = render_template('bulletin_pdf_ar.html', **donnees)
                     pdf_data = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-                    
+
                     # Utiliser un nom ASCII pour les fichiers dans le ZIP (évite les problèmes d'encodage)
                     filename = f"bulletin_ar_{eleve.prenom}_{eleve.nom}.pdf"
                     filename = filename.replace(' ', '_').replace('/', '_')
-                    
+
                     zip_file.writestr(filename, pdf_data)
-                    
+                    nb_ok += 1
+
                 except Exception as e:
                     print(f"Erreur pour l'eleve {eleve.prenom} {eleve.nom}: {e}")
+                    echecs.append(f"{eleve.prenom} {eleve.nom}")
                     continue
-        
+
         zip_buffer.seek(0)
-        
+
         # Nom ASCII pour compatibilité
         zip_filename_ascii = f"bulletins_ar_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d')}.zip"
         # Nom en arabe pour les navigateurs modernes
         zip_filename_utf8 = f"نشرات_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d')}.zip"
-        
+
         response = make_response(zip_buffer.getvalue())
         response.headers['Content-Type'] = 'application/zip'
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(zip_filename_ascii, zip_filename_utf8)
-        
-        flash(f"Bulletins generes avec succes pour {len(eleves)} eleve(s).", "success")
+
+        flash(f"Bulletins generes avec succes pour {nb_ok} eleve(s).", "success")
+        if echecs:
+            flash(f"Echec pour : {', '.join(echecs)}", "warning")
         return response
-        
+
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins: {str(e)}", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
@@ -499,7 +583,7 @@ def generer_bulletins_classe_ar(classe_id):
 @login_required
 def generer_bulletins_classe_classee_ar(classe_id):
     """Génère un ZIP avec bulletins triés par classement (arabe)"""
-    
+
     if not WEASYPRINT_AVAILABLE:
         flash("Generation PDF non disponible.", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
@@ -510,30 +594,41 @@ def generer_bulletins_classe_classee_ar(classe_id):
         return redirect(url_for('main.dashboard'))
 
     classe = Classe.query.get_or_404(classe_id)
-    
+
     if classe.ecole_id != session['ecole_id']:
         flash("Acces non autorise.", "error")
         return redirect(url_for('main.dashboard_ar'))
 
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    
+
     if not eleves:
         flash("Aucun eleve dans cette classe.", "warning")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
 
     try:
+        # Calculs communs faits UNE SEULE FOIS pour toute la classe
         classement_data = calculer_classement(classe_id)
-        
+
         if not classement_data:
             flash("Impossible de calculer le classement: aucune note disponible.", "warning")
             return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
 
+        moyenne_classe = _calculer_moyenne_classe(classe_id)
+        matiere_dict = _charger_matieres(classe_id)
+
         zip_buffer = io.BytesIO()
-        
+        nb_ok = 0
+        echecs = []
+
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
             for rang, (eleve_id, moyenne_generale, eleve) in enumerate(classement_data, 1):
                 try:
-                    donnees = _preparer_donnees_bulletin(eleve)
+                    donnees = _preparer_donnees_bulletin(
+                        eleve,
+                        classement=classement_data,
+                        moyenne_classe=moyenne_classe,
+                        matiere_dict=matiere_dict,
+                    )
                     donnees['rang'] = rang
                     donnees['total_eleves'] = len(classement_data)
                     donnees['moyenne'] = moyenne_generale
@@ -541,32 +636,35 @@ def generer_bulletins_classe_classee_ar(classe_id):
 
                     html = render_template('bulletin_pdf_ar.html', **donnees)
                     pdf_data = weasyprint.HTML(string=html, base_url=request.url_root).write_pdf()
-                    
-                    # Utiliser un nom ASCII pour les fichiers dans le ZIP#
+
+                    # Utiliser un nom ASCII pour les fichiers dans le ZIP
                     filename = f"{rang:02d}_bulletin_ar_{eleve.prenom}_{eleve.nom}_({moyenne_generale:.2f}).pdf"
                     filename = filename.replace(' ', '_').replace('/', '_')
-                    
+
                     zip_file.writestr(filename, pdf_data)
-                    
+                    nb_ok += 1
+
                 except Exception as e:
                     print(f"Erreur pour l'eleve {eleve.prenom} {eleve.nom}: {e}")
+                    echecs.append(f"{eleve.prenom} {eleve.nom}")
                     continue
-        
+
         zip_buffer.seek(0)
-        
+
         # Nom ASCII pour compatibilité
         zip_filename_ascii = f"bulletins_ar_classes_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d')}.zip"
         # Nom en arabe pour les navigateurs modernes
         zip_filename_utf8 = f"نشرات_مرتبة_{classe.nom}_{classe.annee_scolaire}_{datetime.now().strftime('%Y%m%d')}.zip"
-        
+
         response = make_response(zip_buffer.getvalue())
         response.headers['Content-Type'] = 'application/zip'
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename_header(zip_filename_ascii, zip_filename_utf8)
-        
-        flash(f"Bulletins generes avec succes pour {len(classement_data)} eleve(s) classes par rang.", "success")
+
+        flash(f"Bulletins generes avec succes pour {nb_ok} eleve(s) classes par rang.", "success")
+        if echecs:
+            flash(f"Echec pour : {', '.join(echecs)}", "warning")
         return response
-        
+
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins: {str(e)}", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
-

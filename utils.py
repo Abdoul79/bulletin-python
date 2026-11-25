@@ -1,7 +1,14 @@
-from models import Note, Matiere, Eleve
+from collections import defaultdict
 from functools import wraps
-from flask import session, redirect, url_for
 from urllib.parse import quote
+
+from flask import session, redirect, url_for
+from sqlalchemy import func
+
+from models import db, Note, Matiere, Eleve
+
+TRIMESTRES = ['T1', 'T2', 'T3']
+
 
 def login_required(f):
     """Décorateur pour vérifier l'authentification"""
@@ -16,21 +23,25 @@ def login_required(f):
 def calculer_moyennes(eleve_id, trimestre='T1'):
     """Calcule la moyenne générale d'un élève pour un trimestre donné"""
     notes = Note.query.filter_by(
-        eleve_id=eleve_id, 
-        trimestre=trimestre, 
+        eleve_id=eleve_id,
+        trimestre=trimestre,
         statut='active'
     ).all()
-    
+
     if not notes:
         return 0.0, []
 
+    # Une seule requête pour toutes les matières concernées (au lieu d'une par note)
+    matiere_ids = list({n.matiere_id for n in notes})
+    matieres = Matiere.query.filter(Matiere.id.in_(matiere_ids)).all()
+    matiere_dict = {m.id: m.nom for m in matieres}
+
     matieres_notes = []
     total = 0.0
-    
+
     for note in notes:
-        matiere = Matiere.query.get(note.matiere_id)
         matieres_notes.append({
-            'matiere': matiere.nom if matiere else 'Matière supprimée',
+            'matiere': matiere_dict.get(note.matiere_id, 'Matière supprimée'),
             'note': note.note
         })
         total += note.note
@@ -39,37 +50,64 @@ def calculer_moyennes(eleve_id, trimestre='T1'):
     return round(moyenne_generale, 2), matieres_notes
 
 
-def calculer_classement(classe_id):
-    """Calcule le classement des élèves d'une classe"""
-    eleves_classe = Eleve.query.filter_by(classe_id=classe_id).all()
-    classement_data = []
-    trimestres = ['T1', 'T2', 'T3']
+def calculer_classement(classe_id, inclure_archives=False):
+    """
+    Calcule le classement des élèves d'une classe.
 
-    for eleve in eleves_classe:
-        notes_annuelles = []
-        for trimestre in trimestres:
-            notes = Note.query.filter_by(
-                eleve_id=eleve.id, 
-                trimestre=trimestre, 
-                statut='active'
-            ).all()
-            if notes:
-                moyenne = sum([note.note for note in notes]) / len(notes)
-                notes_annuelles.append(moyenne)
-        
-        if notes_annuelles:
-            moyenne_generale = sum(notes_annuelles) / len(notes_annuelles)
-            classement_data.append((eleve.id, moyenne_generale, eleve))
+    Retourne une liste triée (moyenne décroissante) de tuples :
+        (eleve_id, moyenne_generale, eleve)
+
+    Moyenne générale = moyenne des moyennes trimestrielles disponibles.
+    Seulement 2 requêtes SQL, quel que soit le nombre d'élèves.
+    Les élèves archivés sont exclus par défaut (inclure_archives=True
+    pour retrouver l'ancien comportement).
+    """
+    q = Eleve.query.filter_by(classe_id=classe_id)
+    if not inclure_archives:
+        q = q.filter_by(archive=False)
+    eleves = {e.id: e for e in q.all()}
+
+    if not eleves:
+        return []
+
+    # Moyenne par (élève, trimestre), calculée directement en SQL
+    rows = (
+        db.session.query(Note.eleve_id, Note.trimestre, func.avg(Note.note))
+        .filter(
+            Note.eleve_id.in_(list(eleves.keys())),
+            Note.statut == 'active',
+            Note.trimestre.in_(TRIMESTRES),
+        )
+        .group_by(Note.eleve_id, Note.trimestre)
+        .all()
+    )
+
+    moyennes_trimestres = defaultdict(list)
+    for eleve_id, _trimestre, moyenne in rows:
+        if moyenne is not None:
+            moyennes_trimestres[eleve_id].append(float(moyenne))
+
+    classement_data = [
+        (eleve_id, sum(moyennes) / len(moyennes), eleves[eleve_id])
+        for eleve_id, moyennes in moyennes_trimestres.items()
+    ]
 
     # Trier par moyenne décroissante
     classement_data.sort(key=lambda x: x[1], reverse=True)
     return classement_data
 
 
-def get_eleve_rang(eleve_id, classe_id):
-    """Obtient le rang d'un élève dans sa classe"""
-    classement = calculer_classement(classe_id)
-    for rang, (eid, moyenne, eleve) in enumerate(classement, 1):
+def get_eleve_rang(eleve_id, classe_id, classement=None):
+    """
+    Obtient le rang d'un élève dans sa classe.
+
+    Passez `classement` (résultat de calculer_classement) pour éviter
+    tout recalcul quand on traite plusieurs élèves de la même classe.
+    """
+    if classement is None:
+        classement = calculer_classement(classe_id)
+
+    for rang, (eid, _moyenne, _eleve) in enumerate(classement, 1):
         if eid == eleve_id:
             return rang, len(classement)
     return "N/A", len(classement)
@@ -79,15 +117,15 @@ def format_filename(filename, prefix=""):
     """Formate un nom de fichier en supprimant les caractères spéciaux"""
     if not filename:
         return None
-    
+
     # Remplacer les caractères problématiques
-    safe_filename = filename.replace(' ', '_')
-    safe_filename = safe_filename.replace('@', '_').replace('.', '_')
-    
+    safe_filename_str = filename.replace(' ', '_')
+    safe_filename_str = safe_filename_str.replace('@', '_').replace('.', '_')
+
     if prefix:
-        safe_filename = f"{prefix}_{safe_filename}"
-    
-    return safe_filename
+        safe_filename_str = f"{prefix}_{safe_filename_str}"
+
+    return safe_filename_str
 
 
 def validate_note(note_value):
@@ -113,27 +151,27 @@ def safe_filename(filename: str, filename_utf8: str = None) -> str:
     """
     Génère une chaîne Content-Disposition sécurisée compatible avec HTTP.
     Respecte la norme RFC 2231 pour les caractères non-ASCII.
-    
+
     Args:
         filename: Nom de fichier ASCII (obligatoire)
         filename_utf8: Nom de fichier UTF-8 optionnel (pour navigateurs modernes)
-    
+
     Usage:
         # Avec un seul nom (ASCII uniquement)
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename("bulletin.pdf")
-        
+
         # Avec deux noms (ASCII + UTF-8)
         response.headers['Content-Disposition'] = 'attachment; ' + safe_filename(
-            "bulletin_ar.pdf", 
+            "bulletin_ar.pdf",
             "نشرة_أحمد.pdf"
         )
-    
+
     Returns:
         str: Chaîne formatée pour Content-Disposition (compatible latin-1)
     """
     # Nettoyer le nom ASCII
     ascii_name = filename.replace(' ', '_').replace('/', '_').replace('\\', '_')
-    
+
     # Supprimer les caractères non-ASCII du nom de base
     ascii_clean = ""
     for c in ascii_name:
@@ -141,11 +179,11 @@ def safe_filename(filename: str, filename_utf8: str = None) -> str:
             ascii_clean += c
         else:
             ascii_clean += "_"
-    
+
     # Si le nom nettoyé est vide, utiliser un nom par défaut
     if not ascii_clean.strip("._"):
         ascii_clean = "document.pdf" if filename.endswith('.pdf') else "document.zip"
-    
+
     # Si un nom UTF-8 est fourni, l'ajouter selon RFC 2231
     if filename_utf8:
         utf8_clean = filename_utf8.replace(' ', '_').replace('/', '_').replace('\\', '_')
