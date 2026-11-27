@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -177,6 +178,12 @@
                 <a href="{{ url_for('main.changer_mot_de_passe_ar') }}" class="user-menu-item">
                     <i class="bi bi-key"></i> تغيير كلمة المرور
                 </a>
+                <a href="{{ url_for('professeurs.gerer_professeurs') }}" class="user-menu-item">
+                    <i class="bi bi-person-badge"></i> الأساتذة
+                </a>
+                <a href="{{ url_for('eleve.archives_eleves') }}" class="user-menu-item">
+                    <i class="bi bi-archive"></i> الأرشيف
+                </a>
                 <hr class="user-menu-divider">
                 <a href="{{ url_for('auth.logout') }}" class="user-menu-item danger">
                     <i class="bi bi-box-arrow-right"></i> تسجيل الخروج
@@ -315,6 +322,7 @@
     </div>
     {% endif %}
 
+    
 </div>
 
 <script>

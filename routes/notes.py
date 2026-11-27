@@ -1,3 +1,5 @@
+
+
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
 from models import db, Classe, Matiere, Eleve, Note, Ecole
 from utils import login_required, validate_note, get_trimestre_choices
@@ -312,10 +314,11 @@ def voir_notes(classe_id):
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
 
+
     trimestre = request.args.get('trimestre', 'T1')
     notes = db.session.query(Note)\
         .join(Eleve).join(Matiere)\
-        .filter(Eleve.classe_id == classe_id)\
+        .filter(Eleve.classe_id == classe_id, Eleve.archive == False)\
         .filter(Note.trimestre == trimestre)\
         .filter(Note.statut == 'active')\
         .order_by(Eleve.nom, Eleve.prenom, Matiere.nom)\

@@ -206,7 +206,25 @@
                     </div>
                     <div class="field">
                         <label>الأستاذ</label>
-                        <input type="text" name="professeur" id="professeur" placeholder="اسم الأستاذ">
+                        <input type="hidden" name="professeur" id="professeurFinal">
+                        {% if professeurs %}
+                        <select id="profSelect" onchange="handleProfChange(this)">
+                            <option value="">— اختر أستاذاً —</option>
+                            {% for prof in professeurs %}
+                            <option value="{{ prof.nom_complet }}">{{ prof.prenom }} {{ prof.nom }}</option>
+                            {% endfor %}
+                            <option value="__libre__">✏️ آخر (إدخال حر)</option>
+                        </select>
+                        <div id="profLibreWrap" style="display:none;margin-top:8px;">
+                            <input type="text" id="profLibreInput" placeholder="اسم الأستاذ..." style="border-style:dashed;">
+                        </div>
+                        {% else %}
+                        <input type="text" id="profLibreDirect" placeholder="اسم الأستاذ">
+                        <div style="margin-top:6px;font-size:11px;color:#7a5c10;background:rgba(201,168,76,0.08);border:1px solid rgba(201,168,76,0.2);border-radius:10px;padding:7px 10px;">
+                            لا يوجد أساتذة مسجلون.
+                            <a href="{{ url_for('professeurs.gerer_professeurs') }}" style="color:var(--gold);font-weight:700;text-decoration:none;">أضف أساتذة ←</a>
+                        </div>
+                        {% endif %}
                     </div>
                     <div class="field">
                         <label>يوم الدرس</label>
@@ -329,6 +347,32 @@
 </div>
 
 <script>
+    function handleProfChange(sel) {
+        const w = document.getElementById('profLibreWrap'), i = document.getElementById('profLibreInput');
+        if (sel.value === '__libre__') { w.style.display = 'block'; i.focus(); }
+        else { w.style.display = 'none'; i.value = ''; }
+    }
+    function preparerSoumission() {
+        const s = document.getElementById('profSelect'), f = document.getElementById('professeurFinal'),
+              l = document.getElementById('profLibreInput'), d = document.getElementById('profLibreDirect');
+        if (s) f.value = (s.value === '__libre__') ? (l ? l.value.trim() : '') : (s.value || '');
+        else if (d) f.value = d.value.trim();
+    }
+    function setProfEdit(nom) {
+        const s = document.getElementById('profSelect'), f = document.getElementById('professeurFinal');
+        f.value = nom || '';
+        if (s) {
+            const w = document.getElementById('profLibreWrap'), l = document.getElementById('profLibreInput');
+            let found = false;
+            for (const o of s.options) { if (o.value === nom && nom) { s.value = nom; found = true; break; } }
+            if (!nom) { s.value = ''; w.style.display = 'none'; l.value = ''; }
+            else if (!found) { s.value = '__libre__'; w.style.display = 'block'; l.value = nom; }
+            else { w.style.display = 'none'; l.value = ''; }
+        } else {
+            const d = document.getElementById('profLibreDirect'); if (d) d.value = nom || '';
+        }
+    }
+    document.getElementById('matiereForm').addEventListener('submit', preparerSoumission);
     function openModal(id)  { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
     document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('open'); }));
@@ -340,7 +384,7 @@
             document.getElementById('formAction').value = 'edit';
             document.getElementById('matiereId').value = this.dataset.id;
             document.getElementById('nom').value = this.dataset.nom;
-            document.getElementById('professeur').value = this.dataset.professeur;
+            setProfEdit(this.dataset.professeur);
             document.getElementById('jour').value = this.dataset.jour;
             document.getElementById('heure').value = this.dataset.heure;
             document.getElementById('btnReset').style.display = 'flex';
@@ -350,6 +394,7 @@
     });
 
     function resetForm() {
+        setProfEdit('');
         document.getElementById('formTitle').textContent = 'إضافة مادة جديدة';
         document.getElementById('formAction').value = 'add';
         document.getElementById('matiereId').value = '';
@@ -397,3 +442,4 @@
 </script>
 </body>
 </html>
+

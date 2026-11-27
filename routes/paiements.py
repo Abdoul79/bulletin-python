@@ -63,9 +63,11 @@ def definir_scolarite(eleve_id):
     if classe.ecole_id != ecole.id:
         abort(403)
 
+    
+
     # Chercher scolarité existante pour l'année en cours
     scolarite = Scolarite.query.filter_by(
-        eleve_id=eleve_id,
+        eleve_id=eleve_id, 
         annee_scolaire=classe.annee_scolaire
     ).first()
 
@@ -75,7 +77,7 @@ def definir_scolarite(eleve_id):
             scolarite.montant_total = montant
         else:
             scolarite = Scolarite(
-                eleve_id=eleve_id,
+                eleve_id=eleve_id, 
                 classe_id=classe.id,
                 montant_total=montant,
                 annee_scolaire=classe.annee_scolaire
@@ -108,7 +110,7 @@ def voir_paiements(eleve_id):
         abort(403)
 
     scolarite = Scolarite.query.filter_by(
-        eleve_id=eleve_id,
+        eleve_id=eleve_id, 
         annee_scolaire=classe.annee_scolaire
     ).first()
 
@@ -185,34 +187,63 @@ def recu_paiement(paiement_id):
 # ══════════════════════════════════════════════════════════════
 #  PAIEMENTS PAR CLASSE
 # ══════════════════════════════════════════════════════════════
-
 @paiements_bp.route('/classe/<int:classe_id>/paiements')
 @login_required
 def paiements_classe(classe_id):
-    ecole  = get_ecole()
+    ecole = get_ecole()
     classe = Classe.query.get_or_404(classe_id)
 
     if classe.ecole_id != ecole.id:
         abort(403)
 
-    # Récupérer toutes les scolarités de la classe
-    scolarites = Scolarite.query.filter_by(
-        classe_id=classe_id,
-        annee_scolaire=classe.annee_scolaire
+    # UNIQUEMENT les élèves actifs
+    eleves = Eleve.query.filter(
+        Eleve.classe_id == classe_id,
+        Eleve.archive == False
+    ).order_by(
+        Eleve.nom,
+        Eleve.prenom
     ).all()
+
+    # IDs des élèves actifs uniquement
+    eleve_ids = [eleve.id for eleve in eleves]
+
+    # UNIQUEMENT les scolarités des élèves actifs
+    if eleve_ids:
+        scolarites = Scolarite.query.filter(
+            Scolarite.classe_id == classe_id,
+            Scolarite.annee_scolaire == classe.annee_scolaire,
+            Scolarite.eleve_id.in_(eleve_ids)
+        ).all()
+    else:
+        scolarites = []
 
     # Stats globales classe
     total_attendu = sum(s.montant_total for s in scolarites)
-    total_paye    = sum(s.montant_paye for s in scolarites)
+    total_paye = sum(s.montant_paye for s in scolarites)
     total_restant = sum(s.montant_restant for s in scolarites)
-    nb_soldes     = sum(1 for s in scolarites if s.est_solde)
+    nb_soldes = sum(1 for s in scolarites if s.est_solde)
 
-    template = get_template('paiements_classe.html', 'paiements_classe_ar.html', ecole)
-    return render_template(template,
-        ecole=ecole, classe=classe, scolarites=scolarites,
-        total_attendu=total_attendu, total_paye=total_paye,
-        total_restant=total_restant, nb_soldes=nb_soldes
+    template = get_template(
+        'paiements_classe.html',
+        'paiements_classe_ar.html',
+        ecole
     )
+
+    return render_template(
+        template,
+        ecole=ecole,
+        classe=classe,
+        eleves=eleves,
+        scolarites=scolarites,
+        total_attendu=total_attendu,
+        total_paye=total_paye,
+        total_restant=total_restant,
+        nb_soldes=nb_soldes
+    )
+
+# a ici
+
 
 
 # ══════════════════════════════════════════════════════════════

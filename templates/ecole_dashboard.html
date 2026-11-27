@@ -612,6 +612,13 @@
                 <i class="bi bi-chevron-down" style="font-size:0.7rem;"></i>
             </button>
             <div class="dropdown-menu">
+                <a href="{{ url_for('professeurs.gerer_professeurs') }}" class="dropdown-item">
+                   <i class="bi bi-person-badge"></i> Professeurs
+                </a>
+                <a href="{{ url_for('eleve.archives_eleves') }}" class="dropdown-item">
+                   <i class="bi bi-archive"></i> Archives
+                </a>
+
                 <a href="{{ url_for('main.changer_mot_de_passe') }}" class="dropdown-item">
                     <i class="bi bi-key"></i> Changer le mot de passe
                 </a>
@@ -660,14 +667,14 @@
     {% set total_restant_ecole  = namespace(v=0) %}
     {% set nb_soldes_ecole      = namespace(v=0) %}
     {% for classe in classes %}
-        {% for s in classe.scolarites %}
-            {% if s.annee_scolaire == classe.annee_scolaire %}
-                {% set total_attendu_ecole.v  = total_attendu_ecole.v  + s.montant_total %}
-                {% set total_paye_ecole.v     = total_paye_ecole.v     + s.montant_paye %}
-                {% set total_restant_ecole.v  = total_restant_ecole.v  + s.montant_restant %}
-                {% if s.est_solde %}{% set nb_soldes_ecole.v = nb_soldes_ecole.v + 1 %}{% endif %}
+    {% for s in classe.scolarites %}
+           {% if s.annee_scolaire == classe.annee_scolaire and not s.eleve.archive %}
+               {% set total_attendu_ecole.v  = total_attendu_ecole.v  + s.montant_total %}
+               {% set total_paye_ecole.v     = total_paye_ecole.v     + s.montant_paye %}
+               {% set total_restant_ecole.v  = total_restant_ecole.v  + s.montant_restant %}
+               {% if s.est_solde %}{% set nb_soldes_ecole.v = nb_soldes_ecole.v + 1 %}{% endif %}
             {% endif %}
-        {% endfor %}
+         {% endfor %}
     {% endfor %}
     {% if total_attendu_ecole.v > 0 %}
     <div class="paiement-banner">

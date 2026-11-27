@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لوحة الأستاذ — {{ prof.nom_complet }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+:root{--ink:#0d1117;--cream:#f5f0e8;--gold:#c9a84c;--gold-l:#e8d5a3;--mist:#e8edf2;--muted:#6b7685;--green:#228B22;--orange:#FF8C00;--red:#dc2626;--border:#e8edf2}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Cairo',sans-serif;background:var(--cream);min-height:100vh;color:var(--ink);direction:rtl}
+body::before{content:'';position:fixed;inset:0;z-index:0;background:radial-gradient(circle at 10% 10%,rgba(201,168,76,.1),transparent 55%),radial-gradient(circle at 95% 90%,rgba(196,98,45,.07),transparent 50%);pointer-events:none}
+body::after{content:'';position:fixed;inset:0;z-index:0;background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px);background-size:24px 24px;pointer-events:none}
+.navbar{position:sticky;top:0;z-index:100;background:rgba(245,240,232,.95);backdrop-filter:blur(12px);border-bottom:1px solid rgba(201,168,76,.15);padding:0 36px;height:62px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand-icon{width:34px;height:34px;background:var(--ink);border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--gold)}
+.brand-name{font-size:1rem;font-weight:800;color:var(--ink)}
+.nav-links{display:flex;gap:8px;align-items:center}
+.btn-nav{display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:50px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:600;text-decoration:none;font-family:'Cairo',sans-serif;transition:.2s}
+.btn-nav:hover{border-color:var(--ink);color:var(--ink)}
+.main{position:relative;z-index:1;max-width:1000px;margin:0 auto;padding:28px 24px}
+.hero{background:var(--ink);border-radius:20px;padding:22px 28px;margin-bottom:22px;position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;top:-50px;left:-50px;width:220px;height:220px;background:radial-gradient(circle,rgba(201,168,76,.1),transparent 70%);border-radius:50%}
+.hero-label{display:inline-flex;align-items:center;gap:6px;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.2);color:var(--gold);padding:4px 12px;border-radius:50px;font-size:11px;font-weight:700;margin-bottom:8px}
+.hero-title{font-size:1.3rem;font-weight:800;color:#e8edf2;margin-bottom:2px}
+.hero-sub{font-size:12px;color:#4a5568}
+.flash{padding:12px 16px;border-radius:12px;margin-bottom:16px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px}
+.flash.success{background:rgba(34,139,34,.1);border:1px solid rgba(34,139,34,.2);color:#1a5c1a}
+.flash.error{background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.2);color:var(--red)}
+.flash.warning{background:rgba(255,140,0,.1);border:1px solid rgba(255,140,0,.2);color:#92400e}
+.card{background:white;border:1.5px solid var(--border);border-radius:18px;overflow:hidden;margin-bottom:22px}
+.card-head{background:var(--ink);padding:14px 20px;display:flex;align-items:center;justify-content:space-between}
+.card-title{font-size:13px;font-weight:800;color:#e8edf2;display:flex;align-items:center;gap:8px}
+.card-body{padding:22px}
+.count-badge{background:rgba(201,168,76,.15);color:var(--gold);padding:3px 10px;border-radius:50px;font-size:10px;font-weight:700}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px}
+.field input,.field select{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-family:'Cairo',sans-serif;color:var(--ink);background:var(--mist);text-align:right;transition:.2s}
+.field input:focus,.field select:focus{outline:none;border-color:var(--gold);background:white;box-shadow:0 0 0 3px rgba(201,168,76,.1)}
+.btn-primary{padding:10px 22px;background:var(--ink);color:var(--gold);border:none;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;font-family:'Cairo',sans-serif;display:inline-flex;align-items:center;gap:7px;transition:.2s}
+.btn-primary:hover{background:#1a2332}
+table{width:100%;border-collapse:collapse}
+thead th{padding:10px 14px;font-size:11px;font-weight:800;color:var(--muted);background:#f8f9fa;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+tbody td{padding:12px 14px;border-bottom:1px solid var(--mist);font-size:12px;vertical-align:middle;text-align:right}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(201,168,76,.02)}
+.av{width:34px;height:34px;border-radius:9px;background:var(--ink);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:11px;font-weight:800;flex-shrink:0}
+.pcell{display:flex;align-items:center;gap:10px}
+.pname{font-size:13px;font-weight:700}.pemail{font-size:10px;color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:50px;font-size:10px;font-weight:700}
+.badge.ok{background:rgba(34,139,34,.1);color:var(--green);border:1px solid rgba(34,139,34,.2)}
+.badge.off{background:rgba(220,38,38,.08);color:var(--red);border:1px solid rgba(220,38,38,.2)}
+.btns{display:flex;gap:6px}
+.icon-btn{width:30px;height:30px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;transition:.2s;text-decoration:none}
+.icon-btn.gold:hover{background:rgba(201,168,76,.1);border-color:rgba(201,168,76,.3);color:#7a5c10}
+.icon-btn.green:hover{background:rgba(34,139,34,.1);border-color:rgba(34,139,34,.3);color:var(--green)}
+.icon-btn.blue:hover{background:rgba(99,102,241,.1);border-color:rgba(99,102,241,.3);color:#4f46e5}
+.icon-btn.red:hover{background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.2);color:var(--red)}
+.empty{text-align:center;padding:48px;color:var(--muted)}.empty .ic{font-size:2.5rem;margin-bottom:10px;opacity:.4}
+.modal-overlay{display:none;position:fixed;inset:0;z-index:500;background:rgba(13,17,23,.5);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:24px}
+.modal-overlay.open{display:flex}
+.modal-box{background:white;border-radius:20px;padding:28px;width:100%;max-width:400px;box-shadow:0 24px 64px rgba(0,0,0,.15)}
+.modal-title{font-size:1rem;font-weight:800;margin-bottom:4px}.modal-sub{font-size:11px;color:var(--muted);margin-bottom:16px}
+.modal-foot{display:flex;gap:8px;margin-top:16px}
+.btn-cancel{flex:1;padding:11px;background:var(--mist);border:none;border-radius:10px;font-family:'Cairo',sans-serif;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.btn-confirm{flex:2;padding:11px;background:var(--ink);color:var(--gold);border:none;border-radius:10px;font-family:'Cairo',sans-serif;font-size:12px;font-weight:700;cursor:pointer}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeUp .4s ease both}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.cc{background:white;border:1.5px solid var(--border);border-radius:18px;overflow:hidden;transition:.2s}.cc:hover{border-color:var(--gold);box-shadow:0 8px 24px rgba(0,0,0,.06);transform:translateY(-3px)}
+.cch{background:var(--ink);padding:14px 18px;display:flex;align-items:center;gap:10px}
+.cci{width:32px;height:32px;background:rgba(201,168,76,.15);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--gold)}
+.mi{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);margin-bottom:8px;gap:8px}.mi:hover{border-color:var(--gold);background:rgba(201,168,76,.04)}
+.tb{padding:4px 10px;border-radius:7px;font-size:10px;font-weight:700;text-decoration:none;border:1.5px solid var(--border);color:var(--muted);transition:.2s}.tb:hover{background:var(--ink);color:var(--gold);border-color:var(--ink)}</style>
+</head>
+<body>
+<nav class="navbar">
+  <a href="{{ url_for('professeurs.prof_dashboard') }}" class="brand"><div class="brand-icon">🎓</div><span class="brand-name">EduBulletin</span></a>
+  <div class="nav-links"><a href="{{ url_for('professeurs.prof_logout') }}" class="btn-nav"><i class="bi bi-box-arrow-left"></i> خروج</a>
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--ink);border-radius:50px"><i class="bi bi-person-badge" style="color:var(--gold)"></i><span style="font-size:12px;font-weight:700;color:var(--gold-l)">{{ prof.prenom }} {{ prof.nom }}</span></div></div>
+</nav>
+<div class="main">
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}
+    <div class="flash {{ cat }}"><i class="bi bi-info-circle"></i> {{ msg }}</div>
+    {% endfor %}{% endwith %}
+  <div class="hero fade-in"><div class="hero-label">👨‍🏫 فضاء الأستاذ</div><div class="hero-title">مرحباً، {{ prof.prenom }}!</div><div class="hero-sub">{{ ecole.nom }} — اختر مادة وثلاثياً لإدخال النقاط</div></div>
+  {% if classes_matieres %}
+  <div style="font-size:1rem;font-weight:800;margin-bottom:16px"><i class="bi bi-diagram-3" style="color:var(--gold)"></i> أقسامي ومواد تدريسي</div>
+  <div class="grid">
+  {% for cm in classes_matieres %}
+    <div class="cc fade-in"><div class="cch"><div class="cci"><i class="bi bi-building"></i></div><div><div style="font-size:13px;font-weight:800;color:#e8edf2">{{ cm.classe.nom }}</div><div style="font-size:10px;color:#4a5568">{{ cm.classe.annee_scolaire }}</div></div></div>
+      <div style="padding:14px">{% for matiere in cm.matieres %}
+        <div class="mi"><span style="font-size:12px;font-weight:700">{{ matiere.nom }}</span>
+          <div style="display:flex;gap:5px">{% for t in ['T1','T2','T3'] %}<a class="tb" href="{{ url_for('professeurs.prof_saisir_notes', classe_id=cm.classe.id, matiere_id=matiere.id, trimestre=t) }}">ث{{ loop.index }}</a>{% endfor %}</div></div>
+      {% endfor %}</div></div>
+  {% endfor %}
+  </div>
+  {% else %}<div class="empty"><div class="ic">📋</div><div style="font-size:14px;font-weight:700">لا توجد تعيينات</div><div style="font-size:12px;margin-top:6px">على إدارة مدرستك أن تعيّنك في أقسام ومواد.</div></div>{% endif %}
+</div>
+</body>
+</html>

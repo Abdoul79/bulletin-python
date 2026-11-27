@@ -168,6 +168,17 @@
         .btn-confirm.red:hover { background:#a0522d; }
 
         @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+        .btn-nav.archive{border-color:rgba(201,168,76,.4);color:var(--gold);background:rgba(201,168,76,.06)}
+        .btn-orange{border-color:rgba(255,140,0,.35)!important;background:rgba(255,140,0,.07)!important;color:#92400e!important}
+        .btn-orange:hover{background:rgba(255,140,0,.14)!important}
+        .icon-btn.archive:hover{background:rgba(255,140,0,.1);border-color:rgba(255,140,0,.35);color:#92400e}
+        .archive-info{background:rgba(255,140,0,.06);border:1px solid rgba(255,140,0,.2);border-radius:14px;padding:16px;margin-bottom:16px}
+        .archive-notice{font-size:.8rem;color:var(--text-muted);display:flex;align-items:center;gap:6px;margin-top:6px}
+        .motif-field{margin-bottom:16px}
+        .motif-field label{display:block;font-size:.75rem;font-weight:700;color:var(--text-muted);margin-bottom:8px}
+        .motif-field input{width:100%;background:var(--mist);border:1.5px solid var(--border);border-radius:12px;padding:11px 14px;font-family:'Cairo',sans-serif;font-size:.9rem;outline:none;text-align:right}
+        .motif-field input:focus{border-color:var(--gold);background:white}
+        .btn-confirm.orange{background:#c97a00}.btn-confirm.orange:hover{background:#a06200}
         @media(max-width:900px) {
             .navbar { padding:0 20px; }
             .page-content { padding:24px 16px; }
@@ -189,6 +200,9 @@
         EduBulletin
     </a>
     <div class="nav-links">
+        <a href="{{ url_for('eleve.archives_eleves') }}" class="btn-nav archive">
+            <i class="bi bi-archive"></i> الأرشيف
+        </a>
         <a href="{{ url_for('main.voir_classe_ar', classe_id=classe.id) }}" class="btn-nav">
             <i class="bi bi-arrow-right"></i> العودة إلى القسم
         </a>
@@ -330,8 +344,8 @@
         </div>
         {% if eleves %}
         <div class="section-actions">
-            <button class="btn-danger-outline" onclick="openModal('deleteAllModal')">
-                <i class="bi bi-trash"></i> حذف الكل
+            <button class="btn-danger-outline btn-orange" onclick="openArchiveAll()">
+                <i class="bi bi-archive"></i> أرشفة الكل
             </button>
         </div>
         {% endif %}
@@ -409,11 +423,11 @@
                                         title="تعديل">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="icon-btn del btn-supprimer"
+                                <button class="icon-btn archive btn-archiver"
                                         data-id="{{ e.id }}"
                                         data-nom="{{ e.prenom }} {{ e.nom }}"
-                                        title="حذف">
-                                    <i class="bi bi-trash"></i>
+                                        title="أرشفة">
+                                    <i class="bi bi-archive"></i>
                                 </button>
                             </div>
                         </td>
@@ -436,40 +450,54 @@
     </div>
 </div>
 
-<!-- Modal حذف واحد -->
-<div class="modal-overlay" id="deleteModal">
+<!-- Modal أرشفة تلميذ -->
+<div class="modal-overlay" id="archiveModal">
     <div class="modal-box">
-        <h3 class="modal-title">حذف تلميذ</h3>
-        <p class="modal-sub">هذا الإجراء لا يمكن التراجع عنه</p>
-        <div class="delete-info">
-            <div class="delete-name" id="deleteNomDisplay"></div>
-            <div class="delete-warn"><i class="bi bi-exclamation-triangle" style="color:var(--rust);"></i> سيتم حذف جميع نقاط ومدفوعات هذا التلميذ.</div>
+        <h3 class="modal-title">أرشفة تلميذ</h3>
+        <p class="modal-sub">سيُخرج التلميذ من القسم مع الاحتفاظ بجميع بياناته</p>
+        <div class="archive-info">
+            <div class="delete-name" id="archiveNom"></div>
+            <div class="archive-notice"><i class="bi bi-archive" style="color:#92400e;"></i> جميع النقاط والمدفوعات والغيابات محفوظة في الأرشيف.</div>
+        </div>
+        <div class="motif-field">
+            <label>سبب الأرشفة (اختياري)</label>
+            <input type="text" id="motifInput" placeholder="مثال: انتقال، نهاية السنة...">
         </div>
         <form method="POST">
-            <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="eleve_id" id="deleteEleveId">
+            <input type="hidden" name="action" value="archive">
+            <input type="hidden" name="eleve_id" id="archiveEleveId">
+            <input type="hidden" name="motif_archive" id="motifHidden">
             <div class="modal-footer-btns">
-                <button type="button" class="btn-cancel" onclick="closeModal('deleteModal')">إلغاء</button>
-                <button type="submit" class="btn-confirm red"><i class="bi bi-trash"></i> حذف</button>
+                <button type="button" class="btn-cancel" onclick="closeModal('archiveModal')">إلغاء</button>
+                <button type="submit" class="btn-confirm orange" onclick="document.getElementById('motifHidden').value=document.getElementById('motifInput').value">
+                    <i class="bi bi-archive"></i> أرشفة
+                </button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Modal حذف الكل -->
-<div class="modal-overlay" id="deleteAllModal">
+<!-- Modal أرشفة الكل -->
+<div class="modal-overlay" id="archiveAllModal">
     <div class="modal-box">
-        <h3 class="modal-title">حذف جميع التلاميذ</h3>
-        <p class="modal-sub">تنبيه: هذا الإجراء لا يمكن التراجع عنه</p>
-        <div class="delete-info">
-            <div class="delete-name">{{ eleves|length }} تلميذ — {{ classe.nom }}</div>
-            <div class="delete-warn"><i class="bi bi-exclamation-triangle" style="color:var(--rust);"></i> سيتم حذف جميع التلاميذ والنقاط والمدفوعات المرتبطة بهم.</div>
+        <h3 class="modal-title">أرشفة جميع التلاميذ؟</h3>
+        <p class="modal-sub">البيانات محفوظة، ويمكن استرجاع التلاميذ من الأرشيف</p>
+        <div class="archive-info">
+            <div style="font-size:.9rem;font-weight:700;">{{ eleves|length }} تلميذ — {{ classe.nom }}</div>
+            <div class="archive-notice"><i class="bi bi-shield-check" style="color:var(--gold);"></i> النقاط والمدفوعات محفوظة بالكامل.</div>
+        </div>
+        <div class="motif-field">
+            <label>السبب (اختياري)</label>
+            <input type="text" id="motifAllInput" placeholder="مثال: نهاية السنة الدراسية...">
         </div>
         <form method="POST">
-            <input type="hidden" name="action" value="delete_all">
+            <input type="hidden" name="action" value="archive_all">
+            <input type="hidden" name="motif_archive" id="motifAllHidden">
             <div class="modal-footer-btns">
-                <button type="button" class="btn-cancel" onclick="closeModal('deleteAllModal')">إلغاء</button>
-                <button type="submit" class="btn-confirm red"><i class="bi bi-trash"></i> حذف الكل</button>
+                <button type="button" class="btn-cancel" onclick="closeModal('archiveAllModal')">إلغاء</button>
+                <button type="submit" class="btn-confirm orange" onclick="document.getElementById('motifAllHidden').value=document.getElementById('motifAllInput').value">
+                    <i class="bi bi-archive"></i> أرشفة الكل
+                </button>
             </div>
         </form>
     </div>
@@ -563,14 +591,19 @@
         });
     });
 
-    // ── Supprimer ─────────────────────────────────────────
-    document.querySelectorAll('.btn-supprimer').forEach(btn => {
+    // ── Archiver ──
+    document.querySelectorAll('.btn-archiver').forEach(btn => {
         btn.addEventListener('click', function() {
-            document.getElementById('deleteNomDisplay').textContent = this.dataset.nom;
-            document.getElementById('deleteEleveId').value = this.dataset.id;
-            openModal('deleteModal');
+            document.getElementById('archiveNom').textContent = this.dataset.nom;
+            document.getElementById('archiveEleveId').value = this.dataset.id;
+            document.getElementById('motifInput').value = '';
+            openModal('archiveModal');
         });
     });
+    function openArchiveAll() {
+        document.getElementById('motifAllInput').value = '';
+        openModal('archiveAllModal');
+    }
 
     // ── Recherche ─────────────────────────────────────────
     document.getElementById('searchInput')?.addEventListener('input', function() {
@@ -588,4 +621,6 @@
 </script>
 </body>
 </html>
+
+
 
