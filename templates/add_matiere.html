@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Matières — {{ classe.nom }}</title>
+    <title>Emploi du temps — {{ classe.nom }}</title>
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -18,7 +18,7 @@
         .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
         .bg-decor::before { content:''; position:absolute; top:-200px; right:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
         .bg-decor::after  { content:''; position:absolute; bottom:-150px; left:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
-        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+        .grid-dots { position:fixed; inset:0; z-index:0; pointer-events:none; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
 
         .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
         .nav-brand { display:flex; align-items:center; gap:10px; font-family:'DM Serif Display',serif; font-size:1.3rem; color:var(--ink); text-decoration:none; }
@@ -41,7 +41,7 @@
         .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:0.75rem; font-weight:600; letter-spacing:0.5px; text-transform:uppercase; margin-bottom:14px; }
         .hero h1 { font-family:'DM Serif Display',serif; font-size:2rem; color:#e8edf2; line-height:1.2; margin-bottom:6px; }
         .hero h1 em { font-style:italic; color:var(--gold-light); }
-        .hero-sub { color:#4a5568; font-size:0.9rem; }
+        .hero-sub { color:#8a95a5; font-size:0.9rem; }
 
         .form-card { background:white; border:1px solid var(--border); border-radius:24px; padding:36px; margin-bottom:32px; animation:fadeUp 0.6s ease 0.1s both; }
         .form-card-header { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
@@ -61,18 +61,14 @@
         .btn-save { display:flex; align-items:center; justify-content:center; gap:8px; background:var(--ink); color:var(--cream); padding:12px 22px; border-radius:12px; border:2px solid var(--ink); font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:700; cursor:pointer; transition:all 0.25s; white-space:nowrap; }
         .btn-save:hover { background:transparent; color:var(--ink); }
         .form-meta-row { display:flex; justify-content:flex-end; margin-top:12px; }
-        .btn-reset { display:flex; align-items:center; gap:7px; background:var(--mist); color:var(--text-muted); padding:9px 18px; border-radius:10px; border:none; font-family:'DM Sans',sans-serif; font-size:0.83rem; font-weight:600; cursor:pointer; }
+        .btn-reset { display:none; align-items:center; gap:7px; background:var(--mist); color:var(--text-muted); padding:9px 18px; border-radius:10px; border:none; font-family:'DM Sans',sans-serif; font-size:0.83rem; font-weight:600; cursor:pointer; }
+        .btn-reset.visible { display:flex; }
         .btn-reset:hover { background:var(--border); color:var(--ink); }
 
-        /* ── Sélecteur professeur ── */
-        .prof-selector-wrap { position:relative; }
-        .prof-select {
-            width:100%; background:var(--mist); border:1.5px solid var(--border); border-radius:12px;
-            padding:12px 36px 12px 14px; color:var(--ink); font-family:'DM Sans',sans-serif; font-size:0.92rem;
-            outline:none; transition:all 0.2s; appearance:none; cursor:pointer;
-        }
-        .prof-select:focus { border-color:var(--gold); background:white; box-shadow:0 0 0 3px rgba(201,168,76,0.12); }
-        .prof-select-icon { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--gold); font-size:0.8rem; }
+        /* ── Sélecteurs (matière + professeur) ── */
+        .select-wrap { position:relative; }
+        .select-wrap select { padding-right:36px; cursor:pointer; }
+        .select-icon { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--gold); font-size:0.8rem; }
         .prof-select option[value="__libre__"] { color:var(--text-muted); font-style:italic; }
 
         /* Champ saisie libre (masqué par défaut) */
@@ -86,9 +82,9 @@
         .prof-libre-input:focus { border-color:var(--gold); background:white; }
         .prof-libre-input::placeholder { color:#c8d0da; }
 
-        /* Badge "aucun prof" */
+        /* Avis (aucun prof / aucune matière) */
         .no-prof-notice { background:rgba(201,168,76,0.08); border:1px solid rgba(201,168,76,0.2); border-radius:10px; padding:8px 12px; font-size:11px; color:#7a5c10; display:flex; align-items:center; gap:7px; margin-top:6px; }
-        .no-prof-notice a { color:var(--gold); font-weight:700; text-decoration:none; }
+        .no-prof-notice a { color:#a8861f; font-weight:700; text-decoration:none; }
         .no-prof-notice a:hover { text-decoration:underline; }
 
         /* Emploi du temps */
@@ -111,9 +107,8 @@
         .matiere-item:hover { background:rgba(201,168,76,0.04); }
         .matiere-info { flex:1; min-width:0; }
         .matiere-name { font-weight:700; color:var(--ink); font-size:0.9rem; margin-bottom:3px; }
-        .matiere-prof { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:4px; }
+        .matiere-prof { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
 
-        /* Badge prof enregistré vs libre */
         .prof-badge-registered { background:rgba(99,102,241,0.1); color:#4f46e5; border-radius:6px; padding:1px 7px; font-size:0.68rem; font-weight:700; }
         .prof-badge-libre { background:rgba(201,168,76,0.1); color:#7a5c10; border-radius:6px; padding:1px 7px; font-size:0.68rem; font-weight:700; }
 
@@ -133,9 +128,9 @@
         @keyframes popIn { from{opacity:0;transform:scale(0.95) translateY(10px)} to{opacity:1;transform:scale(1) translateY(0)} }
         .modal-title { font-family:'DM Serif Display',serif; font-size:1.4rem; color:var(--ink); margin-bottom:4px; }
         .modal-sub { color:var(--text-muted); font-size:0.85rem; margin-bottom:24px; }
-        .delete-info { background:rgba(196,98,45,0.06); border:1px solid rgba(196,98,45,0.18); border-radius:14px; padding:16px; margin-bottom:20px; }
+        .delete-info { background:rgba(39,174,96,0.06); border:1px solid rgba(39,174,96,0.2); border-radius:14px; padding:16px; margin-bottom:20px; }
         .delete-name { font-family:'DM Serif Display',serif; font-size:1.1rem; color:var(--ink); margin-bottom:6px; }
-        .delete-warn { font-size:0.8rem; color:var(--text-muted); display:flex; align-items:center; gap:6px; }
+        .delete-warn { font-size:0.8rem; color:var(--text-muted); display:flex; align-items:flex-start; gap:8px; line-height:1.5; }
         .modal-footer-btns { display:flex; gap:10px; margin-top:24px; }
         .btn-cancel  { flex:1; padding:13px; background:var(--mist); border:none; border-radius:12px; font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:600; color:var(--text-muted); cursor:pointer; }
         .btn-cancel:hover { background:var(--border); }
@@ -167,6 +162,9 @@
         EduBulletin
     </a>
     <div class="nav-right">
+        <a href="{{ url_for('matiere.catalogue_matieres') }}" class="btn-back">
+            <i class="bi bi-journal-bookmark"></i> Catalogue des matières
+        </a>
         <a href="{{ url_for('main.voir_classe', classe_id=classe.id) }}" class="btn-back">
             <i class="bi bi-arrow-left"></i> Retour à la classe
         </a>
@@ -189,9 +187,9 @@
     {% endwith %}
 
     <div class="hero">
-        <div class="hero-label"><i class="bi bi-book"></i> Gestion des matières</div>
+        <div class="hero-label"><i class="bi bi-calendar3"></i> Emploi du temps</div>
         <h1>{{ classe.nom }}<br><em>Emploi du temps {{ classe.annee_scolaire }}</em></h1>
-        <p class="hero-sub">Configurez les matières, professeurs et horaires de la classe.</p>
+        <p class="hero-sub">Choisissez une matière du catalogue, puis son professeur et son créneau horaire.</p>
     </div>
 
     <!-- Formulaire -->
@@ -199,42 +197,57 @@
         <div class="form-card-header">
             <div class="form-card-icon"><i class="bi bi-plus-circle"></i></div>
             <div>
-                <div class="form-card-title" id="form-title">Ajouter une matière</div>
-                <div class="form-card-sub">Remplissez les informations et choisissez un créneau horaire</div>
+                <div class="form-card-title" id="form-title">Ajouter un créneau</div>
+                <div class="form-card-sub">Une même matière peut avoir plusieurs créneaux dans la semaine</div>
             </div>
         </div>
 
         <form method="POST" id="matiereForm">
-            <input type="hidden" name="action" value="add">
-            <input type="hidden" name="matiere_id" id="matiereId">
+            <input type="hidden" name="action" id="formAction" value="add">
+            <input type="hidden" name="creneau_id" id="creneauId">
             {# Champ caché qui reçoit le nom final du professeur #}
             <input type="hidden" name="professeur" id="professeurFinal">
 
             <div class="form-row">
-                <!-- Nom matière -->
+                <!-- Matière (catalogue de l'école) -->
                 <div class="field">
-                    <label>Nom de la matière</label>
-                    <input type="text" name="nom" id="nom" placeholder="Ex: Mathématiques" required>
+                    <label>Matière</label>
+                    <div class="select-wrap">
+                        <select name="matiere_id" id="matiereSelect" required>
+                            <option value="">— Choisir une matière —</option>
+                            {% for mat in catalogue %}
+                            <option value="{{ mat.id }}">{{ mat.nom }}</option>
+                            {% endfor %}
+                        </select>
+                        <i class="bi bi-chevron-down select-icon"></i>
+                    </div>
+                    {% if not catalogue %}
+                    <div class="no-prof-notice">
+                        <i class="bi bi-info-circle" style="color:var(--gold);flex-shrink:0;"></i>
+                        <span>
+                            Aucune matière dans le catalogue.
+                            <a href="{{ url_for('matiere.catalogue_matieres') }}">Créer des matières →</a>
+                        </span>
+                    </div>
+                    {% endif %}
                 </div>
 
                 <!-- Sélecteur professeur -->
                 <div class="field">
                     <label>Professeur</label>
                     {% if professeurs %}
-                    <div class="prof-selector-wrap">
+                    <div class="select-wrap">
                         <select class="prof-select" id="profSelect" onchange="handleProfChange(this)">
                             <option value="">— Choisir un professeur —</option>
                             {% for prof in professeurs %}
-                            <option value="{{ prof.nom_complet }}"
-                                    data-id="{{ prof.id }}">
+                            <option value="{{ prof.nom_complet }}" data-id="{{ prof.id }}">
                                 {{ prof.prenom }} {{ prof.nom }}
                             </option>
                             {% endfor %}
                             <option value="__libre__">✏️ Autre (saisie libre)</option>
                         </select>
-                        <i class="bi bi-chevron-down prof-select-icon"></i>
+                        <i class="bi bi-chevron-down select-icon"></i>
                     </div>
-                    <!-- Champ libre masqué -->
                     <div class="prof-libre-wrap" id="profLibreWrap">
                         <input type="text" class="prof-libre-input" id="profLibreInput"
                                placeholder="Nom du professeur...">
@@ -286,7 +299,7 @@
                     </select>
                 </div>
 
-                <button type="submit" class="btn-save" onclick="preparerSoumission()">
+                <button type="submit" class="btn-save">
                     <i class="bi bi-check-lg"></i> Enregistrer
                 </button>
             </div>
@@ -311,26 +324,26 @@
         <div class="days-grid">
             {% set jours = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"] %}
             {% for jour in jours %}
-                {% set mj = matieres | selectattr('jour', 'equalto', jour) | list %}
+                {% set cj = creneaux | selectattr('jour', 'equalto', jour) | list %}
                 <div class="day-card">
                     <div class="day-header">
                         <span class="day-name">{{ jour }}</span>
-                        <span class="day-count">{{ mj|length }} cours</span>
+                        <span class="day-count">{{ cj|length }} cours</span>
                     </div>
-                    {% if mj %}
+                    {% if cj %}
                     <div class="matiere-list">
-                        {% for m in mj %}
+                        {% for c in cj %}
 
-                        {# Chercher si le professeur est enregistré #}
-                        {% set prof_enregistre = professeurs | selectattr('nom_complet', 'equalto', m.professeur) | list | first | default(None) %}
+                        {# Le professeur est-il enregistré ? #}
+                        {% set prof_enregistre = professeurs | selectattr('nom_complet', 'equalto', c.professeur) | list | first | default(None) %}
 
                         <div class="matiere-item">
                             <div class="matiere-info">
-                                <div class="matiere-name">{{ m.nom }}</div>
-                                {% if m.professeur %}
+                                <div class="matiere-name">{{ c.matiere.nom }}</div>
+                                {% if c.professeur %}
                                 <div class="matiere-prof">
                                     <i class="bi bi-person" style="color:var(--gold);font-size:0.7rem;"></i>
-                                    {{ m.professeur }}
+                                    {{ c.professeur }}
                                     {% if prof_enregistre %}
                                     <span class="prof-badge-registered">👨‍🏫 Enregistré</span>
                                     {% else %}
@@ -341,23 +354,25 @@
                             </div>
                             <div class="matiere-right">
                                 <div style="display:flex;gap:6px;align-items:center;">
-                                    <span class="time-badge">{{ m.heure.strftime('%H:%M') }}</span>
-                                    {% if m.duree %}<span class="dur-badge">{{ m.duree }}h</span>{% endif %}
+                                    {% if c.heure %}<span class="time-badge">{{ c.heure.strftime('%H:%M') }}</span>{% endif %}
+                                    {% if c.duree %}<span class="dur-badge">{{ '%g'|format(c.duree) }}h</span>{% endif %}
                                 </div>
                                 <div class="item-actions">
                                     <button class="icon-btn edit btn-modifier"
-                                            data-id="{{ m.id }}"
-                                            data-nom="{{ m.nom }}"
-                                            data-professeur="{{ m.professeur or '' }}"
-                                            data-jour="{{ m.jour or '' }}"
-                                            data-heure="{{ m.heure.strftime('%H:%M') if m.heure else '' }}"
-                                            data-duree="{{ m.duree or 1 }}"
+                                            data-id="{{ c.id }}"
+                                            data-matiere-id="{{ c.matiere_id }}"
+                                            data-professeur="{{ c.professeur or '' }}"
+                                            data-jour="{{ c.jour or '' }}"
+                                            data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
+                                            data-duree="{{ '%g'|format(c.duree or 1) }}"
                                             title="Modifier">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <button class="icon-btn del btn-supprimer"
-                                            data-id="{{ m.id }}"
-                                            data-nom="{{ m.nom }}"
+                                            data-id="{{ c.id }}"
+                                            data-nom="{{ c.matiere.nom }}"
+                                            data-jour="{{ c.jour or '' }}"
+                                            data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
                                             title="Supprimer">
                                         <i class="bi bi-trash"></i>
                                     </button>
@@ -379,22 +394,22 @@
 <!-- Modal suppression -->
 <div class="modal-overlay" id="deleteModal">
     <div class="modal-box">
-        <h3 class="modal-title">Supprimer la matière ?</h3>
-        <p class="modal-sub">Cette action est irréversible</p>
+        <h3 class="modal-title">Retirer ce créneau ?</h3>
+        <p class="modal-sub">Il sera retiré de l'emploi du temps de la classe</p>
         <div class="delete-info">
             <div class="delete-name" id="deleteNom"></div>
             <div class="delete-warn">
-                <i class="bi bi-exclamation-triangle" style="color:var(--rust);"></i>
-                Les notes associées à cette matière seront également supprimées.
+                <i class="bi bi-shield-check" style="color:var(--success-color);margin-top:2px;"></i>
+                <span>Seul le créneau est supprimé. La matière et ses notes sont conservées.</span>
             </div>
         </div>
         <form method="POST" id="deleteForm">
             <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="matiere_id" id="deleteMatiereId">
+            <input type="hidden" name="creneau_id" id="deleteCreneauId">
             <div class="modal-footer-btns">
                 <button type="button" class="btn-cancel" onclick="closeModal('deleteModal')">Annuler</button>
                 <button type="submit" class="btn-confirm">
-                    <i class="bi bi-trash"></i> Supprimer
+                    <i class="bi bi-trash"></i> Retirer
                 </button>
             </div>
         </form>
@@ -410,9 +425,9 @@
     document.addEventListener('keydown', e => {
         if(e.key==='Escape') document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open')); });
 
-    // ── Gestion sélecteur professeur ──────────────────────────────
+    // ── Gestion sélecteur professeur ──
     function handleProfChange(select) {
-        const libreWrap = document.getElementById('profLibreWrap');
+        const libreWrap  = document.getElementById('profLibreWrap');
         const libreInput = document.getElementById('profLibreInput');
         if (select.value === '__libre__') {
             libreWrap.classList.add('visible');
@@ -424,80 +439,88 @@
         }
     }
 
-    // ── Préparer soumission : remplir le champ caché "professeur" ──
+    // ── Remplir le champ caché "professeur" à l'envoi ──
     function preparerSoumission() {
-        const profSelect   = document.getElementById('profSelect');
-        const profLibre    = document.getElementById('profLibreInput');
-        const profFinal    = document.getElementById('professeurFinal');
-        const profDirect   = document.getElementById('profLibreInputDirect');
+        const profSelect = document.getElementById('profSelect');
+        const profLibre  = document.getElementById('profLibreInput');
+        const profFinal  = document.getElementById('professeurFinal');
+        const profDirect = document.getElementById('profLibreInputDirect');
 
         if (profSelect) {
-            if (profSelect.value === '__libre__') {
-                profFinal.value = profLibre ? profLibre.value.trim() : '';
-            } else {
-                profFinal.value = profSelect.value || '';
-            }
+            profFinal.value = (profSelect.value === '__libre__')
+                ? (profLibre ? profLibre.value.trim() : '')
+                : (profSelect.value || '');
         } else if (profDirect) {
-            // Aucun prof enregistré → saisie libre directe
             profFinal.value = profDirect.value.trim();
         }
+    }
+    document.getElementById('matiereForm').addEventListener('submit', preparerSoumission);
+
+    // ── Remettre le sélecteur professeur dans l'état voulu ──
+    function setProfEdit(profNom) {
+        const profSelect = document.getElementById('profSelect');
+        const libreWrap  = document.getElementById('profLibreWrap');
+        const libreInput = document.getElementById('profLibreInput');
+        const profDirect = document.getElementById('profLibreInputDirect');
+
+        if (profSelect) {
+            let found = false;
+            for (const opt of profSelect.options) {
+                if (profNom && opt.value === profNom) { profSelect.value = profNom; found = true; break; }
+            }
+            if (!profNom) {
+                profSelect.value = '';
+                libreWrap.classList.remove('visible');
+                libreInput.value = '';
+            } else if (!found) {
+                profSelect.value = '__libre__';
+                libreWrap.classList.add('visible');
+                libreInput.value = profNom;
+            } else {
+                libreWrap.classList.remove('visible');
+                libreInput.value = '';
+            }
+        } else if (profDirect) {
+            profDirect.value = profNom || '';
+        }
+        document.getElementById('professeurFinal').value = profNom || '';
     }
 
     // ── Reset formulaire ──
     document.getElementById('resetFormBtn').addEventListener('click', () => {
         document.getElementById('matiereForm').reset();
-        document.getElementById('form-title').textContent = 'Ajouter une matière';
-        document.querySelector('#matiereForm input[name="action"]').value = 'add';
-        document.getElementById('matiereId').value = '';
-        document.getElementById('professeurFinal').value = '';
-        const libreWrap = document.getElementById('profLibreWrap');
-        if (libreWrap) libreWrap.classList.remove('visible');
+        document.getElementById('form-title').textContent = 'Ajouter un créneau';
+        document.getElementById('formAction').value = 'add';
+        document.getElementById('creneauId').value = '';
+        setProfEdit('');
+        document.getElementById('resetFormBtn').classList.remove('visible');
     });
 
-    // ── Modifier matière ──
+    // ── Modifier un créneau ──
     document.querySelectorAll('.btn-modifier').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.getElementById('form-title').textContent = 'Modifier la matière';
-            document.querySelector('#matiereForm input[name="action"]').value = 'edit';
-            document.getElementById('matiereId').value = btn.dataset.id;
-            document.getElementById('nom').value = btn.dataset.nom;
+            document.getElementById('form-title').textContent = 'Modifier le créneau';
+            document.getElementById('formAction').value = 'edit';
+            document.getElementById('creneauId').value = btn.dataset.id;
+            document.getElementById('matiereSelect').value = btn.dataset.matiereId;
             document.getElementById('jour').value = btn.dataset.jour;
             document.getElementById('heure').value = btn.dataset.heure;
             document.getElementById('duree').value = btn.dataset.duree;
+            setProfEdit(btn.dataset.professeur || '');
 
-            // Pré-remplir le sélecteur prof
-            const profSelect = document.getElementById('profSelect');
-            const profNom = btn.dataset.professeur || '';
-            if (profSelect) {
-                // Chercher si le prof est dans la liste
-                let found = false;
-                for (let opt of profSelect.options) {
-                    if (opt.value === profNom) { profSelect.value = profNom; found = true; break; }
-                }
-                if (!found && profNom) {
-                    // Prof non trouvé → saisie libre
-                    profSelect.value = '__libre__';
-                    const libreWrap = document.getElementById('profLibreWrap');
-                    const libreInput = document.getElementById('profLibreInput');
-                    if (libreWrap) libreWrap.classList.add('visible');
-                    if (libreInput) libreInput.value = profNom;
-                }
-            } else {
-                const profDirect = document.getElementById('profLibreInputDirect');
-                if (profDirect) profDirect.value = profNom;
-            }
-            document.getElementById('professeurFinal').value = profNom;
-
-            document.getElementById('nom').focus();
+            document.getElementById('resetFormBtn').classList.add('visible');
+            document.getElementById('matiereSelect').focus();
             document.getElementById('matiereForm').scrollIntoView({ behavior:'smooth' });
         });
     });
 
-    // ── Supprimer matière ──
+    // ── Supprimer un créneau ──
     document.querySelectorAll('.btn-supprimer').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.getElementById('deleteNom').textContent = btn.dataset.nom;
-            document.getElementById('deleteMatiereId').value = btn.dataset.id;
+            const detail = [btn.dataset.jour, btn.dataset.heure].filter(Boolean).join(' à ');
+            document.getElementById('deleteNom').textContent =
+                btn.dataset.nom + (detail ? ' — ' + detail : '');
+            document.getElementById('deleteCreneauId').value = btn.dataset.id;
             openModal('deleteModal');
         });
     });
@@ -510,26 +533,26 @@
         let content = `<h2 style="text-align:center;font-family:Georgia,serif;color:#0d1117;">Emploi du temps — ${cn}</h2>
                        <p style="text-align:center;color:#6b7685;margin-bottom:24px;">Année scolaire : ${an}</p>`;
         jours.forEach(jour => {
-            const matieres = [];
+            const lignes = [];
             document.querySelectorAll('.day-card').forEach(card => {
-                if(card.querySelector('.day-name')?.textContent.trim() === jour) {
+                if (card.querySelector('.day-name')?.textContent.trim() === jour) {
                     card.querySelectorAll('.matiere-item').forEach(item => {
                         const nom  = item.querySelector('.matiere-name')?.textContent.trim() || '';
-                        const prof = item.querySelector('.matiere-prof')?.textContent.trim().replace(/👨‍🏫.*|Externe/g,'').trim() || '–';
+                        const prof = item.querySelector('.matiere-prof')?.textContent.trim().replace(/👨‍🏫.*|Enregistré|Externe/g,'').trim() || '–';
                         const time = item.querySelector('.time-badge')?.textContent.trim() || '–';
                         const dur  = item.querySelector('.dur-badge')?.textContent.trim() || '–';
-                        if(nom) matieres.push({nom, prof, time, dur});
+                        if (nom) lignes.push({nom, prof, time, dur});
                     });
                 }
             });
-            if(matieres.length > 0) {
+            if (lignes.length > 0) {
                 content += `<h4 style="margin-top:20px;color:#c9a84c;font-family:Georgia,serif;">${jour}</h4>
                             <table border="1" cellpadding="8" width="100%"
                                    style="border-collapse:collapse;margin-bottom:16px;font-family:Arial,sans-serif;">
                             <thead><tr style="background:#0d1117;color:white;">
                                 <th>Matière</th><th>Professeur</th><th>Heure</th><th>Durée</th>
                             </tr></thead><tbody>`;
-                matieres.forEach(m => {
+                lignes.forEach(m => {
                     content += `<tr><td>${m.nom}</td><td>${m.prof}</td><td>${m.time}</td><td>${m.dur}</td></tr>`;
                 });
                 content += `</tbody></table>`;
@@ -545,5 +568,4 @@
 </script>
 </body>
 </html>
-
 

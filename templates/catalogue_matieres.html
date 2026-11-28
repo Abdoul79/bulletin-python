@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Matières de l'établissement</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #0d1117; --cream: #f5f0e8; --gold: #c9a84c;
+            --gold-light: #e8d5a3; --rust: #c4622d; --mist: #e8edf2;
+            --text-muted: #6b7685; --border: #e8edf2;
+            --success-color: #1a6b3c;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'DM Sans',sans-serif; background:var(--cream); min-height:100vh; position:relative; overflow-x:hidden; }
+        .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
+        .bg-decor::before { content:''; position:absolute; top:-200px; right:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
+        .bg-decor::after  { content:''; position:absolute; bottom:-150px; left:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
+        .grid-dots { position:fixed; inset:0; z-index:0; pointer-events:none; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+
+        /* Navbar */
+        .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
+        .nav-brand { display:flex; align-items:center; gap:10px; font-family:'DM Serif Display',serif; font-size:1.3rem; color:var(--ink); text-decoration:none; }
+        .nav-brand .brand-icon { width:36px; height:36px; background:var(--ink); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1rem; }
+        .nav-right { display:flex; align-items:center; gap:10px; }
+        .btn-back { display:flex; align-items:center; gap:8px; padding:8px 18px; background:transparent; border:1.5px solid var(--border); border-radius:50px; font-size:0.85rem; font-weight:600; color:var(--text-muted); text-decoration:none; transition:all 0.2s; }
+        .btn-back:hover { border-color:var(--ink); color:var(--ink); }
+
+        .page-content { position:relative; z-index:1; padding:40px; max-width:1100px; margin:0 auto; }
+
+        /* Flash */
+        .flash-msg { padding:14px 18px; border-radius:14px; font-size:0.88rem; margin-bottom:16px; display:flex; align-items:center; gap:10px; animation:slideDown 0.4s ease; }
+        @keyframes slideDown { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
+        .flash-success { background:rgba(39,174,96,0.08); border:1px solid rgba(39,174,96,0.2); color:var(--success-color); }
+        .flash-error   { background:rgba(196,98,45,0.08); border:1px solid rgba(196,98,45,0.2); color:var(--rust); }
+        .flash-warning { background:rgba(201,168,76,0.1); border:1px solid rgba(201,168,76,0.3); color:#7a5c10; }
+        .flash-close   { margin-left:auto; background:none; border:none; cursor:pointer; color:inherit; opacity:0.6; }
+
+        /* Hero */
+        .hero { background:var(--ink); border-radius:24px; padding:40px 48px; margin-bottom:32px; position:relative; overflow:hidden; animation:fadeUp 0.6s ease both; }
+        .hero::before { content:''; position:absolute; top:-80px; right:-80px; width:300px; height:300px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
+        .hero-inner { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; }
+        .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:0.75rem; font-weight:600; letter-spacing:0.5px; text-transform:uppercase; margin-bottom:14px; }
+        .hero h1 { font-family:'DM Serif Display',serif; font-size:2rem; color:#e8edf2; line-height:1.2; margin-bottom:6px; }
+        .hero h1 em { font-style:italic; color:var(--gold-light); }
+        .hero-sub { color:#8a95a5; font-size:0.9rem; max-width:520px; }
+        .hero-badge { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.2); border-radius:16px; padding:16px 28px; text-align:center; flex-shrink:0; }
+        .hero-badge-num { font-family:'DM Serif Display',serif; font-size:2.2rem; color:var(--gold); line-height:1; }
+        .hero-badge-label { font-size:0.75rem; color:#8a95a5; margin-top:4px; }
+
+        /* Form */
+        .form-card { background:white; border:1px solid var(--border); border-radius:24px; padding:32px; margin-bottom:32px; animation:fadeUp 0.6s ease 0.1s both; }
+        .form-card-header { display:flex; align-items:center; gap:12px; margin-bottom:24px; }
+        .form-card-icon { width:42px; height:42px; background:var(--ink); border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1.1rem; }
+        .form-card-title { font-family:'DM Serif Display',serif; font-size:1.3rem; color:var(--ink); }
+        .form-card-sub { color:var(--text-muted); font-size:0.83rem; }
+        .form-row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+        .field { flex:1; min-width:240px; }
+        .field label { display:block; font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; }
+        .field input { width:100%; background:var(--mist); border:1.5px solid var(--border); border-radius:12px; padding:12px 14px; color:var(--ink); font-family:'DM Sans',sans-serif; font-size:0.92rem; outline:none; transition:all 0.2s; }
+        .field input:focus { border-color:var(--gold); background:white; box-shadow:0 0 0 3px rgba(201,168,76,0.12); }
+        .field input::placeholder { color:#c8d0da; }
+        .btn-save { display:flex; align-items:center; justify-content:center; gap:8px; background:var(--ink); color:var(--cream); padding:12px 24px; border-radius:12px; border:2px solid var(--ink); font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:700; cursor:pointer; transition:all 0.25s; white-space:nowrap; height:46px; }
+        .btn-save:hover { background:transparent; color:var(--ink); }
+        .btn-reset { display:none; align-items:center; gap:7px; background:var(--mist); color:var(--text-muted); padding:0 18px; height:46px; border-radius:12px; border:none; font-family:'DM Sans',sans-serif; font-size:0.85rem; font-weight:600; cursor:pointer; }
+        .btn-reset:hover { background:var(--border); color:var(--ink); }
+        .btn-reset.visible { display:flex; }
+
+        /* Liste */
+        .list-section { animation:fadeUp 0.6s ease 0.2s both; }
+        .list-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px; }
+        .list-title { font-family:'DM Serif Display',serif; font-size:1.6rem; color:var(--ink); display:flex; align-items:center; gap:12px; }
+        .list-count { background:var(--ink); color:var(--gold); padding:3px 12px; border-radius:50px; font-family:'DM Sans',sans-serif; font-size:0.75rem; font-weight:700; }
+        .search-box { position:relative; }
+        .search-box i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.85rem; }
+        .search-box input { background:white; border:1.5px solid var(--border); border-radius:50px; padding:10px 16px 10px 38px; font-family:'DM Sans',sans-serif; font-size:0.88rem; color:var(--ink); outline:none; width:240px; transition:all 0.2s; }
+        .search-box input:focus { border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,168,76,0.12); }
+
+        .matieres-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+        .matiere-card { background:white; border:1.5px solid var(--border); border-radius:20px; overflow:hidden; transition:all 0.3s ease; animation:fadeUp 0.5s ease both; }
+        .matiere-card:hover { border-color:var(--gold); box-shadow:0 12px 32px rgba(13,17,23,0.07); transform:translateY(-3px); }
+        .matiere-top { padding:20px 22px 14px; display:flex; align-items:center; gap:14px; }
+        .matiere-icon { width:42px; height:42px; background:rgba(201,168,76,0.12); border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1.05rem; flex-shrink:0; }
+        .matiere-nom { font-weight:700; color:var(--ink); font-size:1rem; word-break:break-word; }
+        .matiere-stats { padding:0 22px 16px; display:flex; gap:8px; flex-wrap:wrap; }
+        .stat-badge { display:inline-flex; align-items:center; gap:6px; background:var(--mist); color:var(--text-muted); padding:4px 10px; border-radius:8px; font-size:0.74rem; font-weight:600; }
+        .stat-badge.gold { background:rgba(201,168,76,0.1); color:#7a5c10; }
+        .matiere-footer { padding:10px 16px; border-top:1px solid var(--mist); display:flex; justify-content:flex-end; gap:8px; }
+        .icon-btn { width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; transition:all 0.2s; font-size:0.8rem; }
+        .icon-btn.edit:hover { background:var(--ink); border-color:var(--ink); color:var(--cream); }
+        .icon-btn.del:hover  { background:rgba(196,98,45,0.1); border-color:rgba(196,98,45,0.3); color:var(--rust); }
+
+        .empty-state { background:white; border:1px solid var(--border); border-radius:24px; padding:64px 24px; text-align:center; }
+        .empty-icon { width:72px; height:72px; background:var(--mist); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 18px; font-size:1.8rem; color:#c8d0da; }
+        .empty-state h3 { font-family:'DM Serif Display',serif; font-size:1.3rem; color:var(--ink); margin-bottom:8px; }
+        .empty-state p { color:var(--text-muted); font-size:0.88rem; }
+        #noResult { display:none; }
+
+        /* Modal */
+        .modal-overlay { display:none; position:fixed; inset:0; z-index:500; background:rgba(13,17,23,0.5); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:24px; }
+        .modal-overlay.open { display:flex; }
+        .modal-box { background:white; border-radius:24px; padding:36px; width:100%; max-width:460px; box-shadow:0 32px 80px rgba(0,0,0,0.2); animation:popIn 0.3s cubic-bezier(0.22,1,0.36,1); }
+        @keyframes popIn { from{opacity:0;transform:scale(0.95) translateY(10px)} to{opacity:1;transform:scale(1) translateY(0)} }
+        .modal-title { font-family:'DM Serif Display',serif; font-size:1.4rem; color:var(--ink); margin-bottom:4px; }
+        .modal-sub { color:var(--text-muted); font-size:0.85rem; margin-bottom:24px; }
+        .delete-info { background:rgba(196,98,45,0.06); border:1px solid rgba(196,98,45,0.18); border-radius:14px; padding:16px; }
+        .delete-name { font-family:'DM Serif Display',serif; font-size:1.1rem; color:var(--ink); margin-bottom:8px; }
+        .delete-warn { font-size:0.8rem; color:var(--text-muted); display:flex; align-items:flex-start; gap:8px; line-height:1.5; }
+        .modal-footer-btns { display:flex; gap:10px; margin-top:24px; }
+        .btn-cancel { flex:1; padding:13px; background:var(--mist); border:none; border-radius:12px; font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:600; color:var(--text-muted); cursor:pointer; }
+        .btn-cancel:hover { background:var(--border); }
+        .btn-confirm { flex:2; padding:13px; background:var(--rust); border:none; border-radius:12px; font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:600; color:white; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:all 0.2s; }
+        .btn-confirm:hover { background:#a0522d; }
+
+        @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+
+        @media (max-width:900px) {
+            .navbar { padding:0 20px; }
+            .page-content { padding:24px 16px; }
+            .hero { padding:32px 24px; }
+            .matieres-grid { grid-template-columns:1fr 1fr; }
+        }
+        @media (max-width:600px) {
+            .matieres-grid { grid-template-columns:1fr; }
+            .search-box input { width:100%; }
+            .search-box { width:100%; }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-decor"></div>
+<div class="grid-dots"></div>
+
+<nav class="navbar">
+    <a href="{{ url_for('main.dashboard') }}" class="nav-brand">
+        <span class="brand-icon"><i class="bi bi-mortarboard-fill"></i></span>
+        EduBulletin
+    </a>
+    <div class="nav-right">
+        <a href="{{ url_for('professeurs.gerer_professeurs') }}" class="btn-back">
+            <i class="bi bi-person-badge"></i> Professeurs
+        </a>
+        <a href="{{ url_for('main.dashboard') }}" class="btn-back">
+            <i class="bi bi-speedometer2"></i> Dashboard
+        </a>
+    </div>
+</nav>
+
+<div class="page-content">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}{% for category, msg in messages %}
+        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' if category=='success' else 'warning' }}">
+            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' if category=='success' else 'exclamation-triangle' }}"></i>
+            {{ msg }}
+            <button class="flash-close" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
+        </div>
+        {% endfor %}{% endif %}
+    {% endwith %}
+
+    <!-- Hero -->
+    <div class="hero">
+        <div class="hero-inner">
+            <div>
+                <div class="hero-label"><i class="bi bi-journal-bookmark"></i> Catalogue</div>
+                <h1>Matières de<br><em>l'établissement</em></h1>
+                <p class="hero-sub">Créez ici chaque matière une seule fois. Vous les choisirez ensuite dans l'emploi du temps de chaque classe, et les notes restent regroupées.</p>
+            </div>
+            <div class="hero-badge">
+                <div class="hero-badge-num">{{ matieres|length }}</div>
+                <div class="hero-badge-label">matière(s)</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulaire -->
+    <div class="form-card">
+        <div class="form-card-header">
+            <div class="form-card-icon"><i class="bi bi-plus-circle"></i></div>
+            <div>
+                <div class="form-card-title" id="form-title">Ajouter une matière</div>
+                <div class="form-card-sub">Le nom doit être unique dans l'établissement</div>
+            </div>
+        </div>
+
+        <form method="POST" id="matiereForm">
+            <input type="hidden" name="action" id="formAction" value="add">
+            <input type="hidden" name="matiere_id" id="matiereId">
+            <div class="form-row">
+                <div class="field">
+                    <label>Nom de la matière</label>
+                    <input type="text" name="nom" id="nom" placeholder="Ex : Mathématiques" maxlength="100" required>
+                </div>
+                <button type="submit" class="btn-save">
+                    <i class="bi bi-check-lg"></i> Enregistrer
+                </button>
+                <button type="button" class="btn-reset" id="resetFormBtn">
+                    <i class="bi bi-x-lg"></i> Annuler
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Liste -->
+    <div class="list-section">
+        <div class="list-header">
+            <h2 class="list-title">
+                Toutes les matières
+                <span class="list-count">{{ matieres|length }}</span>
+            </h2>
+            {% if matieres %}
+            <div class="search-box">
+                <i class="bi bi-search"></i>
+                <input type="text" id="searchInput" placeholder="Rechercher une matière...">
+            </div>
+            {% endif %}
+        </div>
+
+        {% if matieres %}
+        <div class="matieres-grid" id="matieresGrid">
+            {% for m in matieres %}
+            <div class="matiere-card" data-nom="{{ m.nom|lower }}" style="animation-delay:{{ loop.index0 * 0.04 }}s">
+                <div class="matiere-top">
+                    <div class="matiere-icon"><i class="bi bi-book"></i></div>
+                    <div class="matiere-nom">{{ m.nom }}</div>
+                </div>
+                <div class="matiere-stats">
+                    <span class="stat-badge gold"><i class="bi bi-calendar3"></i> {{ m.creneaux|length }} créneau(x)</span>
+                    <span class="stat-badge"><i class="bi bi-pencil-square"></i> {{ m.nb_notes }} note(s)</span>
+                </div>
+                <div class="matiere-footer">
+                    <button class="icon-btn edit btn-modifier" data-id="{{ m.id }}" data-nom="{{ m.nom }}" title="Modifier">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="icon-btn del btn-supprimer"
+                            data-id="{{ m.id }}" data-nom="{{ m.nom }}"
+                            data-notes="{{ m.nb_notes }}" data-creneaux="{{ m.creneaux|length }}"
+                            title="Supprimer">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="empty-state" id="noResult">
+            <div class="empty-icon"><i class="bi bi-search"></i></div>
+            <h3>Aucun résultat</h3>
+            <p>Aucune matière ne correspond à votre recherche.</p>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-journal-bookmark"></i></div>
+            <h3>Aucune matière pour le moment</h3>
+            <p>Ajoutez votre première matière avec le formulaire ci-dessus.</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<!-- Modal suppression -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal-box">
+        <h3 class="modal-title">Supprimer la matière ?</h3>
+        <p class="modal-sub">Cette action est irréversible</p>
+        <div class="delete-info">
+            <div class="delete-name" id="deleteNom"></div>
+            <div class="delete-warn">
+                <i class="bi bi-exclamation-triangle" style="color:var(--rust);margin-top:2px;"></i>
+                <span id="deleteWarn"></span>
+            </div>
+        </div>
+        <form method="POST">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="matiere_id" id="deleteMatiereId">
+            <div class="modal-footer-btns">
+                <button type="button" class="btn-cancel" onclick="closeModal('deleteModal')">Annuler</button>
+                <button type="submit" class="btn-confirm"><i class="bi bi-trash"></i> Supprimer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // ── Modals ──
+    function openModal(id)  { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    document.querySelectorAll('.modal-overlay').forEach(o =>
+        o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); }));
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); });
+
+    // ── Modifier ──
+    document.querySelectorAll('.btn-modifier').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.getElementById('form-title').textContent = 'Modifier la matière';
+            document.getElementById('formAction').value = 'edit';
+            document.getElementById('matiereId').value = btn.dataset.id;
+            document.getElementById('nom').value = btn.dataset.nom;
+            document.getElementById('resetFormBtn').classList.add('visible');
+            document.getElementById('nom').focus();
+            document.getElementById('matiereForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
+    // ── Annuler la modification ──
+    document.getElementById('resetFormBtn').addEventListener('click', () => {
+        document.getElementById('matiereForm').reset();
+        document.getElementById('form-title').textContent = 'Ajouter une matière';
+        document.getElementById('formAction').value = 'add';
+        document.getElementById('matiereId').value = '';
+        document.getElementById('resetFormBtn').classList.remove('visible');
+    });
+
+    // ── Supprimer ──
+    document.querySelectorAll('.btn-supprimer').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const notes = btn.dataset.notes, cren = btn.dataset.creneaux;
+            document.getElementById('deleteNom').textContent = btn.dataset.nom;
+            document.getElementById('deleteMatiereId').value = btn.dataset.id;
+            document.getElementById('deleteWarn').textContent =
+                `Seront également supprimés : ${notes} note(s) et ${cren} créneau(x) dans les emplois du temps des classes.`;
+            openModal('deleteModal');
+        });
+    });
+
+    // ── Recherche ──
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            const q = searchInput.value.trim().toLowerCase();
+            let visible = 0;
+            document.querySelectorAll('#matieresGrid .matiere-card').forEach(card => {
+                const show = card.dataset.nom.includes(q);
+                card.style.display = show ? '' : 'none';
+                if (show) visible++;
+            });
+            document.getElementById('noResult').style.display = visible ? 'none' : 'block';
+        });
+    }
+</script>
+</body>
+</html>
