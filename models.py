@@ -130,22 +130,38 @@ class Absence(db.Model):
 
 
 class Matiere(db.Model):
-    """⚠️ Classe manquante — cause de toutes les erreurs"""
     __tablename__ = 'matiere'
 
     id         = db.Column(db.Integer, primary_key=True)
     nom        = db.Column(db.String(100), nullable=False)
+    ecole_id   = db.Column(db.Integer, db.ForeignKey('ecole.id'), nullable=True)  # nullable le temps de la migration
+
+    # ANCIENNES colonnes : on les garde jusqu'à la fin de la migration
     professeur = db.Column(db.String(100), nullable=True)
     jour       = db.Column(db.String(20),  nullable=True)
     heure      = db.Column(db.Time,        nullable=True)
     duree      = db.Column(db.Integer, default=1)
-    classe_id  = db.Column(db.Integer, db.ForeignKey('classe.id'), nullable=False)
+    classe_id  = db.Column(db.Integer, db.ForeignKey('classe.id'), nullable=True)  # nullable maintenant
 
-    notes = db.relationship('Note', backref='matiere', lazy=True, cascade='all, delete-orphan')
+    notes    = db.relationship('Note', backref='matiere', lazy=True, cascade='all, delete-orphan')
+    creneaux = db.relationship('Creneau', backref='matiere', lazy=True, cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Matiere {self.nom}>'
 
+
+class Creneau(db.Model):
+    __tablename__ = 'creneau'
+
+    id         = db.Column(db.Integer, primary_key=True)
+    classe_id  = db.Column(db.Integer, db.ForeignKey('classe.id'), nullable=False)
+    matiere_id = db.Column(db.Integer, db.ForeignKey('matiere.id'), nullable=False)
+    professeur = db.Column(db.String(100), nullable=True)
+    jour       = db.Column(db.String(20),  nullable=True)
+    heure      = db.Column(db.Time,        nullable=True)
+    duree      = db.Column(db.Float, default=1)   # Float : ton formulaire envoie 1.5, 2.5
+
+    classe = db.relationship('Classe', backref=db.backref('creneaux', lazy=True, cascade='all, delete-orphan'))
 
 class Eleve(db.Model):
     __tablename__ = 'eleve'

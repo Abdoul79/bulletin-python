@@ -5,7 +5,7 @@ from urllib.parse import quote
 from flask import session, redirect, url_for
 from sqlalchemy import func
 
-from models import db, Note, Matiere, Eleve
+from models import db, Note, Matiere, Eleve, Creneau
 
 TRIMESTRES = ['T1', 'T2', 'T3']
 
@@ -19,6 +19,51 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+
+# ─────────────────────────────────────────────
+#  MATIÈRES / CRÉNEAUX
+#  La matière est partagée par toute l'école ; une classe "possède"
+#  une matière dès qu'elle a au moins un créneau pour elle.
+# ─────────────────────────────────────────────
+
+def matieres_de_classe(classe_id):
+    """Matières DISTINCTES d'une classe (via ses créneaux), triées par nom."""
+    ids = db.session.query(Creneau.matiere_id).filter(Creneau.classe_id == classe_id)
+    return (Matiere.query
+            .filter(Matiere.id.in_(ids))
+            .order_by(Matiere.nom)
+            .all())
+
+
+def nb_matieres_classe(classe_id):
+    """Nombre de matières distinctes d'une classe."""
+    return (db.session.query(func.count(func.distinct(Creneau.matiere_id)))
+            .filter(Creneau.classe_id == classe_id)
+            .scalar() or 0)
+
+
+def notes_classe(classe_id, matiere_id, trimestre=None, statut=None):
+    """
+    Notes d'une matière pour les élèves de CETTE classe uniquement
+    (la matière étant partagée par l'école, filtrer par matiere_id seul
+    mélangerait les notes de toutes les classes).
+
+    Retourne une query : on peut ajouter .all(), .count(), .with_entities(...)
+    """
+    q = (Note.query
+         .join(Eleve, Note.eleve_id == Eleve.id)
+         .filter(Eleve.classe_id == classe_id,
+                 Note.matiere_id == matiere_id))
+    if trimestre:
+        q = q.filter(Note.trimestre == trimestre)
+    if statut:
+        q = q.filter(Note.statut == statut)
+    return q
+
+
+# ─────────────────────────────────────────────
+#  MOYENNES / CLASSEMENT
+# ─────────────────────────────────────────────
 
 def calculer_moyennes(eleve_id, trimestre='T1'):
     """Calcule la moyenne générale d'un élève pour un trimestre donné"""
@@ -112,6 +157,10 @@ def get_eleve_rang(eleve_id, classe_id, classement=None):
             return rang, len(classement)
     return "N/A", len(classement)
 
+
+# ─────────────────────────────────────────────
+#  DIVERS
+# ─────────────────────────────────────────────
 
 def format_filename(filename, prefix=""):
     """Formate un nom de fichier en supprimant les caractères spéciaux"""
