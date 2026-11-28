@@ -1,10 +1,17 @@
 """
 routes/matiere.py
-Gestion des matières + emploi du temps (FR + AR) avec choix du professeur
+─────────────────────────────────────────────────────────────
+1) CATALOGUE : toutes les matières de l'établissement (une seule fois chacune)
+   → c'est à cette matière que les notes sont rattachées.
+2) EMPLOI DU TEMPS : pour une classe, on choisit des matières du catalogue
+   et on crée des CRÉNEAUX (jour / heure / durée / professeur).
+   → une matière peut avoir plusieurs créneaux sans jamais dupliquer les notes.
+FR + AR
 """
 from flask import (Blueprint, render_template, request, redirect,
                    url_for, session, flash, current_app)
-from models import db, Classe, Matiere, Note, Ecole, Professeur, ProfesseurAffectation
+from models import (db, Classe, Matiere, Creneau, Note, Ecole,
+                    Professeur, ProfesseurAffectation)
 from utils import login_required
 from datetime import datetime, timedelta, date
 
@@ -14,26 +21,38 @@ ARABIC_TYPES = ('arabe', 'franco_arabe', 'franco-arabe')
 
 MSG = {
     'fr': {
-        'non_autorise':   "Accès non autorisé.",
-        'nom_requis':     "Le nom de la matière est obligatoire.",
-        'horaire_requis': "Le nom, le jour et l'heure sont obligatoires.",
-        'heure_invalide': "Format d'heure invalide. Utilisez HH:MM.",
-        'conflit':        "Conflit d'horaire : la matière « {autre} » occupe déjà ce créneau le {jour} à {heure}.",
-        'ajoutee':        "Matière « {nom} » ajoutée.",
-        'modifiee':       "Matière « {nom} » mise à jour.",
-        'supprimee':      "Matière « {nom} » supprimée avec {n} note(s).",
-        'erreur':         "Une erreur est survenue : {e}",
+        'non_autorise':    "Accès non autorisé.",
+        'nom_requis':      "Le nom de la matière est obligatoire.",
+        'matiere_requise': "Veuillez choisir une matière.",
+        'horaire_requis':  "La matière, le jour et l'heure sont obligatoires.",
+        'heure_invalide':  "Format d'heure invalide. Utilisez HH:MM.",
+        'conflit':         "Conflit d'horaire : la matière « {autre} » occupe déjà ce créneau le {jour} à {heure}.",
+        'deja_affectee':   "La matière « {nom} » est déjà dans cette classe (sans horaire).",
+        'existe':          "La matière « {nom} » existe déjà.",
+        'ajoutee':         "Matière « {nom} » ajoutée.",
+        'modifiee':        "Matière « {nom} » mise à jour.",
+        'supprimee':       "Matière « {nom} » supprimée avec {n} note(s).",
+        'creneau_ajoute':  "Créneau « {nom} » ajouté à l'emploi du temps.",
+        'creneau_modifie': "Créneau « {nom} » mis à jour.",
+        'creneau_supprime': "Créneau « {nom} » retiré de l'emploi du temps (les notes sont conservées).",
+        'erreur':          "Une erreur est survenue : {e}",
     },
     'ar': {
-        'non_autorise':   "إجراء غير مصرح به.",
-        'nom_requis':     "اسم المادة إلزامي.",
-        'horaire_requis': "اسم المادة واليوم والساعة إلزامية.",
-        'heure_invalide': "صيغة الساعة غير صحيحة. استخدم HH:MM",
-        'conflit':        "تعارض في الجدول: المادة '{autre}' تشغل هذا الوقت يوم {jour} الساعة {heure}.",
-        'ajoutee':        "تمت إضافة المادة '{nom}' بنجاح.",
-        'modifiee':       "تم تعديل المادة '{nom}'.",
-        'supprimee':      "تم حذف المادة '{nom}' مع {n} نقطة(ات).",
-        'erreur':         "حدث خطأ أثناء المعالجة.",
+        'non_autorise':    "إجراء غير مصرح به.",
+        'nom_requis':      "اسم المادة إلزامي.",
+        'matiere_requise': "المرجو اختيار مادة.",
+        'horaire_requis':  "المادة واليوم والساعة إلزامية.",
+        'heure_invalide':  "صيغة الساعة غير صحيحة. استخدم HH:MM",
+        'conflit':         "تعارض في الجدول: المادة '{autre}' تشغل هذا الوقت يوم {jour} الساعة {heure}.",
+        'deja_affectee':   "المادة '{nom}' مضافة مسبقاً لهذا القسم (بدون توقيت).",
+        'existe':          "المادة '{nom}' موجودة مسبقاً.",
+        'ajoutee':         "تمت إضافة المادة '{nom}' بنجاح.",
+        'modifiee':        "تم تعديل المادة '{nom}'.",
+        'supprimee':       "تم حذف المادة '{nom}' مع {n} نقطة(ات).",
+        'creneau_ajoute':  "تمت إضافة حصة '{nom}' إلى الجدول.",
+        'creneau_modifie': "تم تعديل حصة '{nom}'.",
+        'creneau_supprime': "تم حذف حصة '{nom}' من الجدول (النقط محفوظة).",
+        'erreur':          "حدث خطأ أثناء المعالجة.",
     },
 }
 
@@ -44,31 +63,31 @@ MSG = {
 
 def check_horaire_conflict(classe_id, jour, heure_obj, duree, exclude_id=None):
     """
-    Cherche une matière de la même classe qui occupe déjà ce créneau.
-    Retourne TOUJOURS un tuple : (True, matiere_en_conflit) ou (False, None).
+    Cherche un créneau de la même classe qui occupe déjà cette plage.
+    Retourne TOUJOURS un tuple : (True, creneau_en_conflit) ou (False, None).
     """
     if not jour or not heure_obj:
         return False, None
 
-    query = Matiere.query.filter_by(classe_id=classe_id, jour=jour)
+    query = Creneau.query.filter_by(classe_id=classe_id, jour=jour)
     if exclude_id:
-        query = query.filter(Matiere.id != int(exclude_id))
+        query = query.filter(Creneau.id != int(exclude_id))
 
     base      = date.today()
     new_start = datetime.combine(base, heure_obj)
     new_end   = new_start + timedelta(hours=duree)
 
-    for m in query.all():
-        if m.heure is None:
+    for c in query.all():
+        if c.heure is None:
             continue
-        ex_start = datetime.combine(base, m.heure)
-        ex_end   = ex_start + timedelta(hours=m.duree or 1)
+        ex_start = datetime.combine(base, c.heure)
+        ex_end   = ex_start + timedelta(hours=c.duree or 1)
         if new_start < ex_end and new_end > ex_start:     # plages qui se croisent
-            return True, m
+            return True, c
     return False, None
 
 
-def parse_heure(heure_str, redirect_url=None):
+def parse_heure(heure_str):
     """'HH:MM' (ou 'HH:MM:SS') → (time, None) ; vide → (None, None) ; invalide → (None, message)"""
     if not heure_str:
         return None, None
@@ -85,9 +104,9 @@ def parse_duree(duree_str):
     try:
         d = float(str(duree_str).replace(',', '.'))
     except (ValueError, TypeError):
-        return 1
+        return 1.0
     d = min(max(d, 0.5), 8)
-    return int(d) if d == int(d) else d
+    return d
 
 
 def _ecole_arabe(ecole):
@@ -109,36 +128,43 @@ def _compter_notes(matieres):
 
 
 # ─────────────────────────────────────────────
-#  LOGIQUE PARTAGÉE FR / AR
+#  1) EMPLOI DU TEMPS D'UNE CLASSE (créneaux)
 # ─────────────────────────────────────────────
 
-def _post_matieres(classe_id, lang):
+def _post_creneaux(classe_id, lang):
     m        = MSG[lang]
+    ecole_id = session.get('ecole_id')
     endpoint = 'matiere.add_matiere_ar' if lang == 'ar' else 'matiere.add_matiere'
     retour   = lambda: redirect(url_for(endpoint, classe_id=classe_id))
     action   = request.form.get('action')
 
     try:
-        # ── AJOUTER / MODIFIER ───────────────────────────────
+        # ── AJOUTER / MODIFIER UN CRÉNEAU ────────────────────
         if action in ('add', 'edit'):
-            matiere = None
+            creneau = None
             if action == 'edit':
-                mid     = request.form.get('matiere_id', type=int)
-                matiere = db.session.get(Matiere, mid) if mid else None
-                if not matiere or matiere.classe_id != classe_id:
+                cid     = request.form.get('creneau_id', type=int)
+                creneau = db.session.get(Creneau, cid) if cid else None
+                if not creneau or creneau.classe_id != classe_id:
                     flash(m['non_autorise'], 'error')
                     return retour()
 
-            nom        = request.form.get('nom', '').strip()
+            # Matière choisie dans le catalogue de l'école
+            mid     = request.form.get('matiere_id', type=int)
+            matiere = db.session.get(Matiere, mid) if mid else None
+            if not matiere:
+                flash(m['matiere_requise'], 'error')
+                return retour()
+            if matiere.ecole_id != ecole_id:
+                flash(m['non_autorise'], 'error')
+                return retour()
+
             professeur = request.form.get('professeur', '').strip() or None
             jour       = request.form.get('jour', '').strip() or None
             heure_str  = request.form.get('heure', '').strip()
             duree      = parse_duree(request.form.get('duree', '1'))
 
-            if not nom:
-                flash(m['nom_requis'], 'error')
-                return retour()
-            # Version française : jour et heure obligatoires (comme avant)
+            # Version française : jour et heure obligatoires
             if lang == 'fr' and (not jour or not heure_str):
                 flash(m['horaire_requis'], 'error')
                 return retour()
@@ -148,63 +174,66 @@ def _post_matieres(classe_id, lang):
                 flash(m['heure_invalide'], 'error')
                 return retour()
 
+            # Version arabe : horaire facultatif → éviter 2 lignes "sans horaire" identiques
+            if not jour and not heure_obj:
+                q = Creneau.query.filter_by(classe_id=classe_id, matiere_id=matiere.id,
+                                            jour=None, heure=None)
+                if creneau:
+                    q = q.filter(Creneau.id != creneau.id)
+                if q.first():
+                    flash(m['deja_affectee'].format(nom=matiere.nom), 'warning')
+                    return retour()
+
             conflit, autre = check_horaire_conflict(
                 classe_id, jour, heure_obj, duree,
-                exclude_id=matiere.id if matiere else None
+                exclude_id=creneau.id if creneau else None
             )
             if conflit:
                 flash(m['conflit'].format(
-                    autre=autre.nom, jour=jour,
+                    autre=autre.matiere.nom, jour=jour,
                     heure=autre.heure.strftime('%H:%M') if autre.heure else ''
                 ), 'warning')
                 return retour()
 
             if action == 'add':
-                db.session.add(Matiere(
-                    nom=nom, classe_id=classe_id, professeur=professeur,
-                    jour=jour, heure=heure_obj, duree=duree
+                db.session.add(Creneau(
+                    classe_id=classe_id, matiere_id=matiere.id,
+                    professeur=professeur, jour=jour,
+                    heure=heure_obj, duree=duree
                 ))
                 db.session.commit()
-                flash(m['ajoutee'].format(nom=nom), 'success')
+                flash(m['creneau_ajoute'].format(nom=matiere.nom), 'success')
             else:
-                # Les affectations du professeur ne sont PAS touchées ici :
-                # modifier un horaire ne doit pas retirer ses classes.
-                matiere.nom        = nom
-                matiere.professeur = professeur
-                matiere.jour       = jour
-                matiere.heure      = heure_obj
-                matiere.duree      = duree
+                creneau.matiere_id = matiere.id
+                creneau.professeur = professeur
+                creneau.jour       = jour
+                creneau.heure      = heure_obj
+                creneau.duree      = duree
                 db.session.commit()
-                flash(m['modifiee'].format(nom=nom), 'success')
+                flash(m['creneau_modifie'].format(nom=matiere.nom), 'success')
 
-        # ── SUPPRIMER ────────────────────────────────────────
+        # ── SUPPRIMER UN CRÉNEAU (jamais les notes) ──────────
         elif action == 'delete':
-            mid     = request.form.get('matiere_id', type=int)
-            matiere = db.session.get(Matiere, mid) if mid else None
-            if not matiere or matiere.classe_id != classe_id:
+            cid     = request.form.get('creneau_id', type=int)
+            creneau = db.session.get(Creneau, cid) if cid else None
+            if not creneau or creneau.classe_id != classe_id:
                 flash(m['non_autorise'], 'error')
                 return retour()
 
-            nom      = matiere.nom
-            nb_notes = Note.query.filter_by(matiere_id=matiere.id).count()
-            # Ordre obligatoire : affectations → notes → matière
-            ProfesseurAffectation.query.filter_by(matiere_id=matiere.id) \
-                                       .delete(synchronize_session=False)
-            Note.query.filter_by(matiere_id=matiere.id) \
-                      .delete(synchronize_session=False)
-            db.session.delete(matiere)
+            nom = creneau.matiere.nom
+            db.session.delete(creneau)
             db.session.commit()
-            flash(m['supprimee'].format(nom=nom, n=nb_notes), 'success')
+            flash(m['creneau_supprime'].format(nom=nom), 'success')
 
     except Exception as e:
         db.session.rollback()
-        current_app.logger.exception("Erreur gestion des matières")
+        current_app.logger.exception("Erreur gestion de l'emploi du temps")
         flash(m['erreur'].format(e=e), 'error')
 
     return retour()
 
 
-def _gerer_matieres(classe_id, lang):
+def _gerer_creneaux(classe_id, lang):
     ar       = lang == 'ar'
     classe   = Classe.query.get_or_404(classe_id)
     ecole_id = session.get('ecole_id')
@@ -214,32 +243,32 @@ def _gerer_matieres(classe_id, lang):
         return redirect(url_for('main.dashboard_ar' if ar else 'main.dashboard'))
 
     if request.method == 'POST':
-        return _post_matieres(classe_id, lang)
+        return _post_creneaux(classe_id, lang)
 
-    matieres = Matiere.query.filter_by(classe_id=classe_id) \
-                            .order_by(Matiere.jour, Matiere.heure).all()
-    _compter_notes(matieres)
+    creneaux = (Creneau.query.filter_by(classe_id=classe_id)
+                .order_by(Creneau.jour, Creneau.heure).all())
 
-    # Professeurs enregistrés (actifs) proposés dans la liste déroulante
-    professeurs = Professeur.query.filter_by(ecole_id=ecole_id, actif=True) \
-                                  .order_by(Professeur.nom, Professeur.prenom).all()
+    # Matières du catalogue proposées dans la liste déroulante
+    catalogue = (Matiere.query.filter_by(ecole_id=ecole_id)
+                 .order_by(Matiere.nom).all())
+
+    # Professeurs enregistrés (actifs)
+    professeurs = (Professeur.query.filter_by(ecole_id=ecole_id, actif=True)
+                   .order_by(Professeur.nom, Professeur.prenom).all())
 
     return render_template(
         'add_matiere_ar.html' if ar else 'add_matiere.html',
         classe=classe,
-        matieres=matieres,
+        creneaux=creneaux,
+        catalogue=catalogue,
         professeurs=professeurs,
     )
 
 
-# ─────────────────────────────────────────────
-#  ROUTES FR / AR
-# ─────────────────────────────────────────────
-
 @matiere_bp.route('/add_matiere/<int:classe_id>', methods=['GET', 'POST'])
 @login_required
 def add_matiere(classe_id):
-    return _gerer_matieres(classe_id, 'fr')
+    return _gerer_creneaux(classe_id, 'fr')
 
 
 @matiere_bp.route('/add_matiere_ar/<int:classe_id>', methods=['GET', 'POST'])
@@ -249,4 +278,104 @@ def add_matiere_ar(classe_id):
     if not _ecole_arabe(ecole):
         flash("Accès non autorisé à cette page.", "error")
         return redirect(url_for('main.dashboard'))
-    return _gerer_matieres(classe_id, 'ar')
+    return _gerer_creneaux(classe_id, 'ar')
+
+
+# ─────────────────────────────────────────────
+#  2) CATALOGUE DES MATIÈRES DE L'ÉTABLISSEMENT
+# ─────────────────────────────────────────────
+
+def _gerer_catalogue(lang):
+    m        = MSG[lang]
+    ar       = lang == 'ar'
+    ecole_id = session['ecole_id']
+    endpoint = 'matiere.catalogue_matieres_ar' if ar else 'matiere.catalogue_matieres'
+    retour   = lambda: redirect(url_for(endpoint))
+
+    if request.method == 'POST':
+        action = request.form.get('action')
+        try:
+            # ── AJOUTER / MODIFIER ───────────────────────────
+            if action in ('add', 'edit'):
+                nom = request.form.get('nom', '').strip()
+                if not nom:
+                    flash(m['nom_requis'], 'error')
+                    return retour()
+
+                mid = request.form.get('matiere_id', 0, type=int)
+                doublon = Matiere.query.filter(
+                    Matiere.ecole_id == ecole_id,
+                    db.func.lower(Matiere.nom) == nom.lower(),
+                    Matiere.id != mid
+                ).first()
+
+                if doublon:
+                    flash(m['existe'].format(nom=nom), 'warning')
+                    return retour()
+
+                if action == 'add':
+                    db.session.add(Matiere(nom=nom, ecole_id=ecole_id))
+                    db.session.commit()
+                    flash(m['ajoutee'].format(nom=nom), 'success')
+                else:
+                    mat = db.session.get(Matiere, mid) if mid else None
+                    if not mat or mat.ecole_id != ecole_id:
+                        flash(m['non_autorise'], 'error')
+                        return retour()
+                    mat.nom = nom
+                    db.session.commit()
+                    flash(m['modifiee'].format(nom=nom), 'success')
+
+            # ── SUPPRIMER (matière + notes + créneaux) ───────
+            elif action == 'delete':
+                mid = request.form.get('matiere_id', type=int)
+                mat = db.session.get(Matiere, mid) if mid else None
+                if not mat or mat.ecole_id != ecole_id:
+                    flash(m['non_autorise'], 'error')
+                    return retour()
+
+                nom      = mat.nom
+                nb_notes = Note.query.filter_by(matiere_id=mat.id).count()
+                # Ordre obligatoire : affectations → notes → créneaux → matière
+                # (si ProfesseurAffectation est lié à creneau_id, adapter cette ligne)
+                ProfesseurAffectation.query.filter_by(matiere_id=mat.id) \
+                                           .delete(synchronize_session=False)
+                Note.query.filter_by(matiere_id=mat.id) \
+                          .delete(synchronize_session=False)
+                Creneau.query.filter_by(matiere_id=mat.id) \
+                             .delete(synchronize_session=False)
+                db.session.delete(mat)
+                db.session.commit()
+                flash(m['supprimee'].format(nom=nom, n=nb_notes), 'success')
+
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.exception("Erreur catalogue matières")
+            flash(m['erreur'].format(e=e), 'error')
+
+        return retour()
+
+    matieres = (Matiere.query.filter_by(ecole_id=ecole_id)
+                .order_by(Matiere.nom).all())
+    _compter_notes(matieres)
+
+    return render_template(
+        'catalogue_matieres_ar.html' if ar else 'catalogue_matieres.html',
+        matieres=matieres,
+    )
+
+
+@matiere_bp.route('/matieres', methods=['GET', 'POST'])
+@login_required
+def catalogue_matieres():
+    return _gerer_catalogue('fr')
+
+
+@matiere_bp.route('/matieres_ar', methods=['GET', 'POST'])
+@login_required
+def catalogue_matieres_ar():
+    ecole = db.session.get(Ecole, session['ecole_id'])
+    if not _ecole_arabe(ecole):
+        flash("Accès non autorisé à cette page.", "error")
+        return redirect(url_for('main.dashboard'))
+    return _gerer_catalogue('ar')

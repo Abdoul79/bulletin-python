@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, make_response, session, redirect, url_for, flash, request
 from sqlalchemy import func
 from models import db, Classe, Matiere, Eleve, Note, Ecole
-from utils import login_required, calculer_classement, get_eleve_rang
+from utils import login_required, calculer_classement, get_eleve_rang, matieres_de_classe
 import zipfile
 import io
 from datetime import datetime
@@ -53,9 +53,12 @@ def _calculer_moyenne_classe(classe_id):
 
 
 def _charger_matieres(classe_id):
-    """Retourne {matiere_id: nom} pour une classe (1 requête)"""
-    matieres = Matiere.query.filter_by(classe_id=classe_id).all()
-    return {m.id: m.nom for m in matieres}
+    """
+    Retourne {matiere_id: nom} pour une classe.
+    Les matières sont celles de l'emploi du temps de la classe (via ses
+    créneaux), sans doublon, triées par nom.
+    """
+    return {m.id: m.nom for m in matieres_de_classe(classe_id)}
 
 
 def _generer_appreciation(moyenne):
@@ -668,3 +671,4 @@ def generer_bulletins_classe_classee_ar(classe_id):
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins: {str(e)}", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
+

@@ -3,8 +3,9 @@ routes/professeurs.py
 Blueprint gestion des professeurs + authentification professeur
 """
 from flask import (Blueprint, render_template, request, redirect,
-                   url_for, flash as _flash, session)
+                   url_for, flash as _flash, session, jsonify)
 from models import db, Ecole, Classe, Matiere, Professeur, ProfesseurAffectation, Note, Eleve
+from utils import matieres_de_classe
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 import os
@@ -47,6 +48,8 @@ _FLASH_AR = [
     (r'^Le nouveau mot de passe doit contenir au moins 6 caractères\.$', 'يجب أن تحتوي كلمة المرور الجديدة على 6 أحرف على الأقل.'),
     (r'^Mot de passe de (.+) réinitialisé\.$', 'تمت إعادة تعيين كلمة مرور {0}.'),
     (r'^Sélectionnez une classe et une matière\.$', 'اختر قسماً ومادة.'),
+    (r"^Cette matière n'est pas dans l'emploi du temps de cette classe\.$", 'هذه المادة غير موجودة في جدول هذا القسم.'),
+    (r'^Accès non autorisé\.$', 'إجراء غير مصرح به.'),
     (r'^Cette affectation existe déjà\.$', 'هذا التعيين موجود مسبقاً.'),
     (r'^Affectation ajoutée\.$', 'تمت إضافة التعيين.'),
     (r'^Affectation supprimée\.$', 'تم حذف التعيين.'),
@@ -189,8 +192,18 @@ def gerer_affectations(prof_id):
         if action == 'add':
             classe_id  = request.form.get('classe_id', type=int)
             matiere_id = request.form.get('matiere_id', type=int)
+
             if not classe_id or not matiere_id:
                 flash("Sélectionnez une classe et une matière.", "error")
+
+            # La classe doit appartenir à l'école connectée
+            elif not Classe.query.filter_by(id=classe_id, ecole_id=ecole.id).first():
+                flash("Accès non autorisé.", "error")
+
+            # La matière doit être dans l'emploi du temps de la classe (créneau)
+            elif matiere_id not in {m.id for m in matieres_de_classe(classe_id)}:
+                flash("Cette matière n'est pas dans l'emploi du temps de cette classe.", "error")
+
             else:
                 existing = ProfesseurAffectation.query.filter_by(
                     professeur_id=prof.id,
@@ -220,11 +233,12 @@ def gerer_affectations(prof_id):
         return redirect(url_for('professeurs.gerer_affectations', prof_id=prof.id))
 
     # Matières par classe pour le sélecteur AJAX
+    # (matières distinctes de chaque classe, via ses créneaux)
     matieres_par_classe = {}
     for c in classes:
         matieres_par_classe[c.id] = [
             {'id': m.id, 'nom': m.nom}
-            for m in Matiere.query.filter_by(classe_id=c.id).all()
+            for m in matieres_de_classe(c.id)
         ]
 
     return render_template(tpl('affectations_prof.html', school_is_arabic(ecole)),
@@ -360,7 +374,7 @@ def prof_saisir_notes(classe_id, matiere_id):
                                 classe_id=classe_id, matiere_id=matiere_id,
                                 trimestre=trimestre))
 
-    # Charger les notes existantes
+    # Charger les notes existantes (uniquement les élèves de cette classe)
     notes_existantes = {
         n.eleve_id: n.note
         for n in Note.query.filter_by(
@@ -379,7 +393,8 @@ def prof_saisir_notes(classe_id, matiere_id):
 @professeurs_bp.route('/api/matieres/<int:classe_id>')
 @login_required
 def api_matieres_classe(classe_id):
-    from flask import jsonify
-    matieres = Matiere.query.filter_by(classe_id=classe_id).all()
-    return jsonify([{'id': m.id, 'nom': m.nom} for m in matieres])
-
+    # La classe doit appartenir à l'école connectée
+    classe = Classe.query.filter_by(id=classe_id,
+                                    ecole_id=session['ecole_id']).first_or_404()
+    return jsonify([{'id': m.id, 'nom': m.nom}
+                    for m in matieres_de_classe(classe.id)])

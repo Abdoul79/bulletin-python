@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
-from models import db, Classe, Eleve, Matiere, Ecole
-from utils import login_required
+from models import db, Classe, Eleve, Ecole
+from utils import login_required, nb_matieres_classe
 
 classe_bp = Blueprint('classe', __name__, url_prefix='/ecole')
 
@@ -17,16 +17,16 @@ def add_classe():
             if action == 'add':
                 nom = request.form.get('nom', '').strip()
                 annee_scolaire = request.form.get('annee_scolaire', '2025-2026')
-                
+
                 if not nom:
                     flash("Le nom de la classe est obligatoire.", "error")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 # Vérifier les doublons
                 if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom).first():
                     flash("Une classe avec ce nom existe déjà.", "warning")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 classe = Classe(
                     nom=nom,
                     ecole_id=session['ecole_id'],
@@ -38,30 +38,30 @@ def add_classe():
 
             elif action == 'edit' and classe_id:
                 classe = Classe.query.get_or_404(classe_id)
-                
+
                 # Vérifier l'appartenance à l'école
                 if classe.ecole_id != session['ecole_id']:
                     flash("Action non autorisée.", "error")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 nom = request.form.get('nom', '').strip()
                 annee_scolaire = request.form.get('annee_scolaire', '2025-2026')
-                
+
                 if not nom:
                     flash("Le nom de la classe est obligatoire.", "error")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 # Vérifier les doublons (sauf pour cette classe)
                 existing = Classe.query.filter(
                     Classe.ecole_id == session['ecole_id'],
                     Classe.nom == nom,
                     Classe.id != classe.id
                 ).first()
-                
+
                 if existing:
                     flash("Une classe avec ce nom existe déjà.", "warning")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 classe.nom = nom
                 classe.annee_scolaire = annee_scolaire
                 db.session.commit()
@@ -69,22 +69,22 @@ def add_classe():
 
             elif action == 'delete' and classe_id:
                 classe = Classe.query.get_or_404(classe_id)
-                
+
                 # Vérifier l'appartenance à l'école
                 if classe.ecole_id != session['ecole_id']:
                     flash("Action non autorisée.", "error")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 nom = classe.nom
-                
+
                 # Compter les éléments liés
                 nb_eleves = Eleve.query.filter_by(classe_id=classe.id, archive=False).count()
-                nb_matieres = Matiere.query.filter_by(classe_id=classe.id).count()
-                
+                nb_matieres = nb_matieres_classe(classe.id)
+
                 if nb_eleves > 0 or nb_matieres > 0:
                     flash(f"Impossible de supprimer la classe '{nom}'. Elle contient {nb_eleves} élève(s) et {nb_matieres} matière(s).", "warning")
                     return redirect(url_for('classe.add_classe'))
-                
+
                 db.session.delete(classe)
                 db.session.commit()
                 flash(f"Classe '{nom}' supprimée.", "success")
@@ -100,7 +100,7 @@ def add_classe():
     classes = Classe.query.filter_by(ecole_id=session['ecole_id']).all()
     for classe in classes:
         classe.nb_eleves = Eleve.query.filter_by(classe_id=classe.id, archive=False).count()
-        classe.nb_matieres = Matiere.query.filter_by(classe_id=classe.id).count()
+        classe.nb_matieres = nb_matieres_classe(classe.id)
 
     return render_template('add_classe.html', classes=classes)
 
@@ -123,16 +123,16 @@ def add_classe_ar():
             if action == 'add':
                 nom = request.form.get('nom', '').strip()
                 annee_scolaire = request.form.get('annee_scolaire', '2025-2026')
-                
+
                 if not nom:
                     flash("اسم القسم إلزامي.", "error")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 # Vérifier les doublons
                 if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom).first():
                     flash("قسم بهذا الاسم موجود مسبقاً.", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 classe = Classe(
                     nom=nom,
                     ecole_id=session['ecole_id'],
@@ -147,25 +147,25 @@ def add_classe_ar():
                 if classe.ecole_id != session['ecole_id']:
                     flash("إجراء غير مصرح به.", "error")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 nom = request.form.get('nom', '').strip()
                 annee_scolaire = request.form.get('annee_scolaire', '2025-2026')
-                
+
                 if not nom:
                     flash("اسم القسم إلزامي.", "error")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 # Vérifier les doublons (sauf pour cette classe)
                 existing = Classe.query.filter(
                     Classe.ecole_id == session['ecole_id'],
                     Classe.nom == nom,
                     Classe.id != classe.id
                 ).first()
-                
+
                 if existing:
                     flash("قسم بهذا الاسم موجود مسبقاً.", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 classe.nom = nom
                 classe.annee_scolaire = annee_scolaire
                 db.session.commit()
@@ -176,15 +176,15 @@ def add_classe_ar():
                 if classe.ecole_id != session['ecole_id']:
                     flash("إجراء غير مصرح به.", "error")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 nom = classe.nom
                 nb_eleves = Eleve.query.filter_by(classe_id=classe.id, archive=False).count()
-                nb_matieres = Matiere.query.filter_by(classe_id=classe.id).count()
-                
+                nb_matieres = nb_matieres_classe(classe.id)
+
                 if nb_eleves > 0 or nb_matieres > 0:
                     flash(f"لا يمكن حذف القسم '{nom}'. يحتوي على {nb_eleves} تلميذ(ة) و {nb_matieres} مادة(ات).", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
-                
+
                 db.session.delete(classe)
                 db.session.commit()
                 flash(f"تم حذف القسم '{nom}'.", "success")
@@ -197,10 +197,9 @@ def add_classe_ar():
             return redirect(url_for('classe.add_classe_ar'))
 
     # Charger les classes avec statistiques
-
     classes = Classe.query.filter_by(ecole_id=session['ecole_id']).all()
     for classe in classes:
         classe.nb_eleves = Eleve.query.filter_by(classe_id=classe.id, archive=False).count()
-        classe.nb_matieres = Matiere.query.filter_by(classe_id=classe.id).count()
+        classe.nb_matieres = nb_matieres_classe(classe.id)
 
     return render_template('add_classe_ar.html', classes=classes)

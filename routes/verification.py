@@ -4,7 +4,8 @@ Blueprint de vérification des bulletins via QR code
 """
 
 from flask import Blueprint, render_template, request, abort, current_app
-from models import db, BulletinVerification, Eleve, Classe, Ecole, Note, Matiere
+from models import db, BulletinVerification, Eleve, Classe, Ecole, Note
+from utils import matieres_de_classe
 from datetime import datetime
 import os
 
@@ -101,17 +102,24 @@ def verifier_bulletin(code):
     eleve  = verif.eleve
     classe = verif.classe
     ecole  = Ecole.query.get(classe.ecole_id)
-    matieres = Matiere.query.filter_by(classe_id=classe.id).all()
 
-    # Notes par trimestre
+    # Matières de la classe (via ses créneaux), sans doublon
+    matieres = matieres_de_classe(classe.id)
+
+    # Notes par trimestre (1 seule requête pour tout le bulletin de l'élève)
+    notes_eleve = Note.query.filter(
+        Note.eleve_id == eleve.id,
+        Note.trimestre.in_(['T1', 'T2', 'T3'])
+    ).all()
+    notes_index = {}
+    for n in notes_eleve:
+        # on garde la première note rencontrée par (trimestre, matière), comme avant
+        notes_index.setdefault((n.trimestre, n.matiere_id), n)
+
     def get_notes_trim(trim):
         notes = []
         for mat in matieres:
-            note = Note.query.filter_by(
-                eleve_id=eleve.id,
-                matiere_id=mat.id,
-                trimestre=trim
-            ).first()
+            note = notes_index.get((trim, mat.id))
             notes.append({
                 'matiere': mat.nom,
                 'note':    note.note if note else None,

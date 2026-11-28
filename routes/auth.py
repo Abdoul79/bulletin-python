@@ -2,16 +2,11 @@ from flask import Blueprint, render_template, request, redirect, url_for, sessio
 from werkzeug.security import generate_password_hash, check_password_hash
 from models import db, Ecole, Classe
 from utils import format_filename
-from datetime import datetime
-
-# ── IMPORTS À AJOUTER EN HAUT DE routes/auth.py ──────────────
 import secrets
+import os
 from datetime import datetime, timedelta
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
-
-
-import os
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -235,10 +230,10 @@ def admin_delete_ecole():
         flash("Accès réservé aux administrateurs", "error")
         return redirect(url_for('auth.admin_login'))
 
-    ecole_id = request.form.get('ecole_id')
+    ecole_id = request.form.get('ecole_id', type=int)
 
     try:
-        ecole = Ecole.query.get(ecole_id)
+        ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole:
             nom = ecole.nom
 
@@ -250,19 +245,81 @@ def admin_delete_ecole():
                 except Exception as e:
                     print(f"Erreur suppression logo: {e}")
 
-            from models import Eleve, Note, Matiere
+            from models import (Eleve, Note, Matiere, Creneau, Professeur,
+                                ProfesseurAffectation, BulletinVerification,
+                                PasswordResetToken)
 
-            classes = Classe.query.filter_by(ecole_id=ecole_id).all()
+            # ── Identifiants concernés ──────────────────────────────
+            classe_ids = [c.id for c in Classe.query.filter_by(ecole_id=ecole.id).all()]
+            eleve_ids = []
+            if classe_ids:
+                eleve_ids = [e.id for e in
+                             Eleve.query.filter(Eleve.classe_id.in_(classe_ids)).all()]
+            matiere_ids = [m.id for m in
+                           Matiere.query.filter_by(ecole_id=ecole.id).all()]
+            prof_ids = [p.id for p in
+                        Professeur.query.filter_by(ecole_id=ecole.id).all()]
 
-            for classe in classes:
-                eleves = Eleve.query.filter_by(classe_id=classe.id).all()
-                for eleve in eleves:
-                    Note.query.filter_by(eleve_id=eleve.id).delete()
-                    db.session.delete(eleve)
-                Matiere.query.filter_by(classe_id=classe.id).delete()
-                db.session.delete(classe)
+            # ── Suppression dans l'ordre des dépendances ────────────
+            # 1) Notes (élèves de l'école + matières de l'école)
+            if eleve_ids:
+                Note.query.filter(Note.eleve_id.in_(eleve_ids)) \
+                          .delete(synchronize_session=False)
+            if matiere_ids:
+                Note.query.filter(Note.matiere_id.in_(matiere_ids)) \
+                          .delete(synchronize_session=False)
 
-            db.session.delete(ecole)
+            # 2) Codes de vérification des bulletins
+            if eleve_ids:
+                BulletinVerification.query \
+                    .filter(BulletinVerification.eleve_id.in_(eleve_ids)) \
+                    .delete(synchronize_session=False)
+
+            # 3) Affectations des professeurs (par classe, matière ou professeur)
+            if classe_ids:
+                ProfesseurAffectation.query \
+                    .filter(ProfesseurAffectation.classe_id.in_(classe_ids)) \
+                    .delete(synchronize_session=False)
+            if matiere_ids:
+                ProfesseurAffectation.query \
+                    .filter(ProfesseurAffectation.matiere_id.in_(matiere_ids)) \
+                    .delete(synchronize_session=False)
+            if prof_ids:
+                ProfesseurAffectation.query \
+                    .filter(ProfesseurAffectation.professeur_id.in_(prof_ids)) \
+                    .delete(synchronize_session=False)
+
+            # 4) Créneaux des emplois du temps
+            if classe_ids:
+                Creneau.query.filter(Creneau.classe_id.in_(classe_ids)) \
+                             .delete(synchronize_session=False)
+            if matiere_ids:
+                Creneau.query.filter(Creneau.matiere_id.in_(matiere_ids)) \
+                             .delete(synchronize_session=False)
+
+            # 5) Élèves, puis matières du catalogue, puis classes
+            if eleve_ids:
+                Eleve.query.filter(Eleve.id.in_(eleve_ids)) \
+                           .delete(synchronize_session=False)
+            if matiere_ids:
+                Matiere.query.filter(Matiere.id.in_(matiere_ids)) \
+                             .delete(synchronize_session=False)
+            if classe_ids:
+                Classe.query.filter(Classe.id.in_(classe_ids)) \
+                            .delete(synchronize_session=False)
+
+            # 6) Professeurs et jetons de réinitialisation
+            if prof_ids:
+                Professeur.query.filter(Professeur.id.in_(prof_ids)) \
+                                .delete(synchronize_session=False)
+            PasswordResetToken.query.filter_by(ecole_id=ecole.id) \
+                                    .delete(synchronize_session=False)
+
+            # 7) L'école elle-même
+            db.session.expire_all()
+            ecole = db.session.get(Ecole, ecole_id)
+            if ecole:
+                db.session.delete(ecole)
             db.session.commit()
 
             flash(f"École '{nom}' et toutes ses données supprimées définitivement", "success")
@@ -469,19 +526,9 @@ def logout():
     return redirect(url_for('auth.index'))
 
 
-
-"""
-Ajouter dans routes/auth.py
-Système mot de passe oublié avec SendGrid
-"""
-
-# ── IMPORTS À AJOUTER EN HAUT DE routes/auth.py ──────────────
-
-# ── AJOUTER DANS models.py : table PasswordResetToken ────────
-
-
 # ════════════════════════════════════════════════════════════════
-#  HELPER — Envoi email SendGrid
+#  MOT DE PASSE OUBLIÉ (SendGrid)
+#  Nécessite la table PasswordResetToken dans models.py
 # ════════════════════════════════════════════════════════════════
 
 def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
@@ -569,14 +616,10 @@ def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
         return False
 
 
-# ════════════════════════════════════════════════════════════════
-#  ROUTE 1 — Formulaire "mot de passe oublié"
-# ════════════════════════════════════════════════════════════════
-
 @auth_bp.route('/mot-de-passe-oublie', methods=['GET', 'POST'])
 def mot_de_passe_oublie():
     if request.method == 'POST':
-        from models import Ecole, PasswordResetToken
+        from models import PasswordResetToken
 
         email = request.form.get('email', '').strip().lower()
         if not email:
@@ -588,7 +631,6 @@ def mot_de_passe_oublie():
         # Toujours afficher le même message (sécurité — ne pas révéler si l'email existe)
         if ecole:
             # Invalider les anciens tokens
-            from models import PasswordResetToken
             PasswordResetToken.query.filter_by(ecole_id=ecole.id, used=False).update({'used': True})
             db.session.flush()
 
@@ -618,14 +660,9 @@ def mot_de_passe_oublie():
     return render_template('forgot_password.html')
 
 
-# ════════════════════════════════════════════════════════════════
-#  ROUTE 2 — Formulaire de nouveau mot de passe
-# ════════════════════════════════════════════════════════════════
-
 @auth_bp.route('/reinitialiser-mot-de-passe/<string:token>', methods=['GET', 'POST'])
 def reinitialiser_mot_de_passe(token):
     from models import PasswordResetToken
-    from werkzeug.security import generate_password_hash
 
     reset_token = PasswordResetToken.query.filter_by(token=token, used=False).first()
 

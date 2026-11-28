@@ -1,8 +1,7 @@
-
-
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
 from models import db, Classe, Matiere, Eleve, Note, Ecole
-from utils import login_required, validate_note, get_trimestre_choices
+from utils import (login_required, validate_note, get_trimestre_choices,
+                   matieres_de_classe)
 
 notes_bp = Blueprint('notes', __name__, url_prefix='/ecole')
 
@@ -17,11 +16,12 @@ def saisir_notes(classe_id):
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
 
-    matieres = Matiere.query.filter_by(classe_id=classe_id).order_by(Matiere.nom).all()
+    # Matières DISTINCTES de la classe (via ses créneaux dans l'emploi du temps)
+    matieres = matieres_de_classe(classe_id)
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).order_by(Eleve.nom, Eleve.prenom).all()
 
     if not matieres:
-        flash("Ajoutez d'abord des matières pour cette classe.", "warning")
+        flash("Ajoutez d'abord des matières à l'emploi du temps de cette classe.", "warning")
         return redirect(url_for('matiere.add_matiere', classe_id=classe_id))
     if not eleves:
         flash("Ajoutez d'abord des élèves pour cette classe.", "warning")
@@ -112,7 +112,8 @@ def saisir_notes_ar(classe_id):
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard_ar'))
 
-    matieres = Matiere.query.filter_by(classe_id=classe_id).order_by(Matiere.nom).all()
+    # Matières DISTINCTES de la classe (via ses créneaux dans l'emploi du temps)
+    matieres = matieres_de_classe(classe_id)
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).order_by(Eleve.nom, Eleve.prenom).all()
 
     if not matieres:
@@ -349,4 +350,3 @@ def voir_notes(classe_id):
 def _verify_note_ownership(note):
     classe = db.session.get(Classe, note.eleve.classe_id)
     return classe and classe.ecole_id == session.get('ecole_id')
-
