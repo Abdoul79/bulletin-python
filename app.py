@@ -6,28 +6,30 @@ from dotenv import load_dotenv
 
 load_dotenv()   # ← AVANT d'importer config : Config lit les variables d'environnement
 
-from datetime import datetime, timedelta
-from flask import Flask, session, redirect, url_for, request, flash
-from werkzeug.middleware.proxy_fix import ProxyFix
+from flask import Flask
 
 from config import Config
 from models import db, migrate
 from i18n import init_babel, get_current_language, get_available_languages
 from translations_manual import t
+from security import init_security, apply_route_limits, is_production as _est_production
 
 # ======================================
 # SESSION
 # ======================================
-SESSION_TIMEOUT_MINUTES = int(os.environ.get('SESSION_TIMEOUT_MINUTES', 60))
+# Le délai d'inactivité (SESSION_TIMEOUT_MINUTES, 60 par défaut), la durée maximale,
+# les cookies et le ProxyFix sont gérés par security.py.
 
-# Pages accessibles sans session valide (et qui ne déclenchent pas le timeout)
+# Pages accessibles sans contrôle de session.
+# ⚠️ 'auth.register_ecole' (page ADMIN) n'est volontairement plus dans cette liste :
+# elle doit subir le timeout de session administrateur.
 PUBLIC_ENDPOINTS = {
     'static',
     'language.change_language',
     # école / admin
     'auth.login', 'auth.admin_login', 'auth.index',
     'auth.logout', 'auth.admin_logout',
-    'auth.ecole_register', 'auth.register_ecole',
+    'auth.ecole_register',
     'auth.mot_de_passe_oublie', 'auth.reinitialiser_mot_de_passe',
     # professeurs
     'professeurs.prof_login', 'professeurs.prof_logout',
@@ -35,23 +37,10 @@ PUBLIC_ENDPOINTS = {
     'verification.verifier_bulletin',
 }
 
-MSG_EXPIRE = {
-    'fr': "⏰ Votre session a expiré. Veuillez vous reconnecter.",
-    'ar': "⏰ انتهت صلاحية الجلسة. يرجى تسجيل الدخول من جديد.",
-}
-
 
 # ══════════════════════════════════════════════════════════════
 #  ENVIRONNEMENT
 # ══════════════════════════════════════════════════════════════
-
-def _est_production() -> bool:
-    return bool(
-        os.environ.get('RAILWAY_ENVIRONMENT')
-        or os.environ.get('RAILWAY_PROJECT_ID')
-        or os.environ.get('FLASK_ENV') == 'production'
-    )
-
 
 def _fallback_autorise() -> bool:
     """
@@ -103,6 +92,10 @@ def get_db_uri() -> str:
         print(f"⚠️  Pas de DATABASE_URL → SQLite : {sqlite_uri}")
         return sqlite_uri
 
+    # Connexion chiffrée obligatoire vers PostgreSQL / Supabase
+    if uri.startswith('postgresql') and 'sslmode=' not in uri:
+        uri += ('&' if '?' in uri else '?') + 'sslmode=require'
+
     print("🔌 Test de connexion à la base...")
     if test_db_connection(uri):
         print("✅ Base PostgreSQL disponible → connexion établie")
@@ -121,25 +114,13 @@ def get_db_uri() -> str:
 #  APPLICATION
 # ══════════════════════════════════════════════════════════════
 
-def _config_si_absente(app, key, value):
-    """Applique une valeur seulement si Config ne la définit pas déjà"""
-    if not hasattr(Config, key):
-        app.config[key] = value
-
-
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
-    # ── Derrière le proxy Railway : bon schéma https / bon host ──
-    if _est_production() or os.environ.get('TRUST_PROXY') == '1':
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
-
-    # ── Cookies de session ──
-    _config_si_absente(app, 'SESSION_COOKIE_HTTPONLY', True)
-    _config_si_absente(app, 'SESSION_COOKIE_SAMESITE', 'Lax')
-    if _est_production():
-        _config_si_absente(app, 'SESSION_COOKIE_SECURE', True)
+    # ── Sécurité : cookies, CSRF, en-têtes, ProxyFix, timeout de session ──
+    # (avant l'enregistrement des blueprints)
+    init_security(app, public_endpoints=PUBLIC_ENDPOINTS)
 
     # ── Base de données ──
     db_uri = get_db_uri()
@@ -164,6 +145,14 @@ def create_app():
     # ── Blueprints ──
     register_routes(app)
 
+    # ── Limites de requêtes par route (après l'enregistrement des blueprints) ──
+    apply_route_limits(app)
+
+    # ── Sonde de santé (hébergeur) : sans session, sans donnée sensible ──
+    @app.route('/health')
+    def health():
+        return 'ok', 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
     # ── Variables disponibles dans tous les templates ──
     @app.context_processor
     def inject_conf_vars():
@@ -173,43 +162,6 @@ def create_app():
             'available_languages': get_available_languages(),
             'db_fallback': is_fallback,
         }
-
-    # ── Timeout de session (école, admin, professeur) ──
-    @app.before_request
-    def check_session_timeout():
-        if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
-            return
-
-        user_type = session.get('user_type')
-        last_raw  = session.get('last_activity')
-
-        if last_raw:
-            try:
-                expire = datetime.utcnow() - datetime.fromisoformat(last_raw) \
-                         > timedelta(minutes=SESSION_TIMEOUT_MINUTES)
-            except ValueError:
-                expire = True        # horodatage corrompu → on déconnecte
-
-            if expire:
-                # On garde le choix de langue pour la page de connexion
-                keep = {k: session[k] for k in ('lang', 'langue', 'language', 'prof_lang')
-                        if k in session}
-                lang = keep.get('prof_lang') if user_type == 'professeur' \
-                       else (keep.get('lang') or keep.get('langue') or keep.get('language'))
-                session.clear()
-                session.update(keep)
-
-                flash(MSG_EXPIRE['ar' if lang in ('ar', 'arabic', 'arabe') else 'fr'], 'warning')
-
-                if user_type == 'admin':
-                    return redirect(url_for('auth.admin_login'))
-                if user_type == 'professeur':
-                    return redirect(url_for('professeurs.prof_login'))
-                return redirect(url_for('auth.login'))
-
-        if user_type in ('admin', 'ecole', 'professeur'):
-            session['last_activity'] = datetime.utcnow().isoformat()
-            session.modified = True
 
     # ── Création des tables manquantes ──
     # (n'ajoute JAMAIS de colonnes à une table existante → utiliser flask db / SQL)
@@ -255,5 +207,8 @@ def register_routes(app):
 app = create_app()
 
 if __name__ == '__main__':
+    # Débogueur actif uniquement en local, jamais en production
+    debug = not _est_production()
     print("🚀 Application démarrée sur http://127.0.0.1:5000")
-    app.run(debug=True)
+    app.run(host='127.0.0.1', debug=debug)
+

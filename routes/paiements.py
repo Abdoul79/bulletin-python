@@ -2,27 +2,28 @@
 routes/paiements.py
 Blueprint de gestion des paiements de scolarité
 """
-
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, session
-from models import db, Eleve, Classe, Scolarite, Paiement, Ecole
 from datetime import datetime
-from functools import wraps
+from decimal import Decimal, InvalidOperation
+
+from flask import (Blueprint, render_template, request, redirect, url_for,
+                   flash, abort, session)
+
+from models import db, Eleve, Classe, Scolarite, Paiement, Ecole
+from utils import login_required      # redirige vers auth.login si non connecté
+from security import clean_text, security_log
 
 paiements_bp = Blueprint('paiements', __name__)
 
-
-# ── Helper: vérifier connexion ──────────────────────────────
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'ecole_id' not in session:
-            return redirect(url_for('main.login'))
-        return f(*args, **kwargs)
-    return decorated
+# Plafond de sécurité pour un montant saisi (FCFA)
+MONTANT_MAX = 100_000_000
 
 
+# ── Helpers ─────────────────────────────────────────────────
 def get_ecole():
-    return Ecole.query.get(session['ecole_id'])
+    ecole = db.session.get(Ecole, session['ecole_id'])
+    if not ecole:
+        abort(403)
+    return ecole
 
 
 def is_arabe(ecole):
@@ -48,6 +49,34 @@ def flash_msg(msg_fr, msg_ar, ecole, category='success'):
     flash(msg_ar if is_arabe(ecole) else msg_fr, category)
 
 
+def parse_montant(valeur, autoriser_zero=False):
+    """
+    Convertit une saisie en montant (float à 2 décimales), ou None si invalide.
+    Refuse NaN, infini, négatifs, texte, et tout ce qui dépasse MONTANT_MAX.
+    (float('nan') passait les anciens contrôles et corrompait les totaux.)
+    """
+    try:
+        d = Decimal(str(valeur).strip().replace(' ', '').replace(',', '.'))
+    except (InvalidOperation, ValueError):
+        return None
+    if not d.is_finite():
+        return None
+    if d < 0 or (d == 0 and not autoriser_zero):
+        return None
+    if d > MONTANT_MAX:
+        return None
+    return float(d.quantize(Decimal('0.01')))
+
+
+def _eleve_de_l_ecole(eleve_id, ecole):
+    """Retourne (eleve, classe) si l'élève appartient à l'école, sinon 403."""
+    eleve  = Eleve.query.get_or_404(eleve_id)
+    classe = db.session.get(Classe, eleve.classe_id)
+    if not classe or classe.ecole_id != ecole.id:
+        abort(403)
+    return eleve, classe
+
+
 # ══════════════════════════════════════════════════════════════
 #  DÉFINIR / MODIFIER LES FRAIS D'UN ÉLÈVE
 # ══════════════════════════════════════════════════════════════
@@ -55,35 +84,41 @@ def flash_msg(msg_fr, msg_ar, ecole, category='success'):
 @paiements_bp.route('/eleve/<int:eleve_id>/scolarite/definir', methods=['GET', 'POST'])
 @login_required
 def definir_scolarite(eleve_id):
-    ecole  = get_ecole()
-    eleve  = Eleve.query.get_or_404(eleve_id)
-    classe = Classe.query.get(eleve.classe_id)
-
-    # Vérifier que l'élève appartient à l'école
-    if classe.ecole_id != ecole.id:
-        abort(403)
-
-    
+    ecole = get_ecole()
+    eleve, classe = _eleve_de_l_ecole(eleve_id, ecole)
 
     # Chercher scolarité existante pour l'année en cours
     scolarite = Scolarite.query.filter_by(
-        eleve_id=eleve_id, 
+        eleve_id=eleve_id,
         annee_scolaire=classe.annee_scolaire
     ).first()
 
     if request.method == 'POST':
-        montant = float(request.form.get('montant_total', 0))
+        montant = parse_montant(request.form.get('montant_total'), autoriser_zero=True)
+        if montant is None:
+            flash_msg('Montant invalide.', 'المبلغ غير صالح.', ecole, 'danger')
+            return redirect(url_for('paiements.definir_scolarite', eleve_id=eleve_id))
+
+        # On ne peut pas fixer un total inférieur à ce qui a déjà été payé
+        if scolarite and montant + 0.01 < scolarite.montant_paye:
+            if is_arabe(ecole):
+                flash(f'المبلغ أقل من المدفوع مسبقاً ({scolarite.montant_paye:,.0f} FCFA).', 'danger')
+            else:
+                flash(f'Le total ne peut pas être inférieur au déjà payé ({scolarite.montant_paye:,.0f} FCFA).', 'danger')
+            return redirect(url_for('paiements.definir_scolarite', eleve_id=eleve_id))
+
         if scolarite:
             scolarite.montant_total = montant
         else:
             scolarite = Scolarite(
-                eleve_id=eleve_id, 
+                eleve_id=eleve_id,
                 classe_id=classe.id,
                 montant_total=montant,
                 annee_scolaire=classe.annee_scolaire
             )
             db.session.add(scolarite)
         db.session.commit()
+        security_log('scolarite_definie', eleve=eleve_id, montant=montant)
         flash_msg(
             'Frais de scolarité enregistrés avec succès.',
             'تم تسجيل رسوم الدراسة بنجاح.',
@@ -102,17 +137,18 @@ def definir_scolarite(eleve_id):
 @paiements_bp.route('/eleve/<int:eleve_id>/paiements', methods=['GET', 'POST'])
 @login_required
 def voir_paiements(eleve_id):
-    ecole  = get_ecole()
-    eleve  = Eleve.query.get_or_404(eleve_id)
-    classe = Classe.query.get(eleve.classe_id)
+    ecole = get_ecole()
+    eleve, classe = _eleve_de_l_ecole(eleve_id, ecole)
 
-    if classe.ecole_id != ecole.id:
-        abort(403)
-
-    scolarite = Scolarite.query.filter_by(
-        eleve_id=eleve_id, 
+    requete = Scolarite.query.filter_by(
+        eleve_id=eleve_id,
         annee_scolaire=classe.annee_scolaire
-    ).first()
+    )
+    if request.method == 'POST':
+        # Verrou de ligne : deux paiements simultanés ne peuvent plus
+        # dépasser ensemble le montant restant dû (ignoré par SQLite).
+        requete = requete.with_for_update()
+    scolarite = requete.first()
 
     if request.method == 'POST':
         if not scolarite:
@@ -123,8 +159,8 @@ def voir_paiements(eleve_id):
             )
             return redirect(url_for('paiements.definir_scolarite', eleve_id=eleve_id))
 
-        montant = float(request.form.get('montant', 0))
-        if montant <= 0:
+        montant = parse_montant(request.form.get('montant'))
+        if montant is None:
             flash_msg('Montant invalide.', 'المبلغ غير صالح.', ecole, 'danger')
         elif montant > scolarite.montant_restant + 0.01:
             if is_arabe(ecole):
@@ -135,13 +171,14 @@ def voir_paiements(eleve_id):
             paiement = Paiement(
                 scolarite_id=scolarite.id,
                 montant=montant,
-                mode_paiement=request.form.get('mode_paiement', 'espèces'),
-                notes=request.form.get('notes', ''),
-                encaisseur=request.form.get('encaisseur', ''),
+                mode_paiement=clean_text(request.form.get('mode_paiement', 'espèces'), 30) or 'espèces',
+                notes=clean_text(request.form.get('notes'), 500),
+                encaisseur=clean_text(request.form.get('encaisseur'), 100),
                 date_paiement=datetime.utcnow()
             )
             db.session.add(paiement)
             db.session.commit()
+            security_log('paiement_enregistre', paiement=paiement.id, eleve=eleve_id, montant=montant)
             flash_msg(
                 'Paiement enregistré avec succès !',
                 'تم تسجيل الدفعة بنجاح!',
@@ -168,11 +205,11 @@ def voir_paiements(eleve_id):
 @paiements_bp.route('/paiement/<int:paiement_id>/recu')
 @login_required
 def recu_paiement(paiement_id):
-    ecole    = get_ecole()
-    paiement = Paiement.query.get_or_404(paiement_id)
+    ecole     = get_ecole()
+    paiement  = Paiement.query.get_or_404(paiement_id)
     scolarite = paiement.scolarite
-    eleve    = scolarite.eleve
-    classe   = scolarite.classe
+    eleve     = scolarite.eleve
+    classe    = scolarite.classe
 
     if classe.ecole_id != ecole.id:
         abort(403)
@@ -190,7 +227,7 @@ def recu_paiement(paiement_id):
 @paiements_bp.route('/classe/<int:classe_id>/paiements')
 @login_required
 def paiements_classe(classe_id):
-    ecole = get_ecole()
+    ecole  = get_ecole()
     classe = Classe.query.get_or_404(classe_id)
 
     if classe.ecole_id != ecole.id:
@@ -242,27 +279,26 @@ def paiements_classe(classe_id):
         nb_soldes=nb_soldes
     )
 
-# a ici
-
-
 
 # ══════════════════════════════════════════════════════════════
-#  SUPPRIMER UN PAIEMENT (admin seulement)
+#  SUPPRIMER UN PAIEMENT
 # ══════════════════════════════════════════════════════════════
 
 @paiements_bp.route('/paiement/<int:paiement_id>/supprimer', methods=['POST'])
 @login_required
 def supprimer_paiement(paiement_id):
-    ecole    = get_ecole()
-    paiement = Paiement.query.get_or_404(paiement_id)
+    ecole     = get_ecole()
+    paiement  = Paiement.query.get_or_404(paiement_id)
     scolarite = paiement.scolarite
     eleve_id  = scolarite.eleve_id
 
     if scolarite.classe.ecole_id != ecole.id:
         abort(403)
 
+    montant = paiement.montant
     db.session.delete(paiement)
     db.session.commit()
+    # Opération financière sensible : toujours tracée
+    security_log('paiement_supprime', paiement=paiement_id, eleve=eleve_id, montant=montant)
     flash_msg('Paiement supprimé.', 'تم حذف الدفعة.', ecole, 'info')
     return redirect(url_for('paiements.voir_paiements', eleve_id=eleve_id))
-

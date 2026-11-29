@@ -1,12 +1,19 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash
-from werkzeug.security import generate_password_hash, check_password_hash
-from models import db, Ecole, Classe
-from utils import format_filename
-import secrets
+import html
 import os
+import re
+import secrets
 from datetime import datetime, timedelta
+
+from flask import (Blueprint, current_app, flash, redirect, render_template,
+                   request, session, url_for)
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
+from werkzeug.security import generate_password_hash
+
+from models import db, Ecole, Classe
+from security import (check_password_safe, clean_text, hash_token, is_production,
+                      sauvegarder_logo, security_log, start_session,
+                      valider_mot_de_passe)
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -15,17 +22,53 @@ auth_bp = Blueprint('auth', __name__)
 # CONFIGURATION ADMINISTRATEUR
 # ======================================
 ADMIN_CREDENTIALS = {
-    'email': 'abdoul7913@gmail.com',
-    'password': 'Maman5516',
+    'email': os.environ.get('ADMIN_EMAIL'),
+    'password_hash': os.environ.get('ADMIN_PASSWORD_HASH'),
 }
+
+ALLOWED_TYPES = ('francaise', 'franco-arabe', 'arabe', 'franco_arabe')
+_EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$')
+_LANG_KEYS = ('lang', 'langue', 'language')
+
+
+# ======================================
+# FONCTIONS UTILITAIRES
+# ======================================
 
 def is_admin_logged_in():
     """Vérifier si un administrateur est connecté"""
-    return session.get('user_type') == 'admin' and session.get('admin_logged_in') == True
+    return session.get('user_type') == 'admin' and session.get('admin_logged_in') is True
+
 
 def is_ecole_logged_in():
     """Vérifier si une école est connectée"""
     return session.get('user_type') == 'ecole' and 'ecole_id' in session
+
+
+def _email_valide(email):
+    return bool(email) and len(email) <= 254 and bool(_EMAIL_RE.match(email))
+
+
+def _type_ecole(valeur):
+    """Seules les valeurs connues sont acceptées."""
+    return valeur if valeur in ALLOWED_TYPES else 'francaise'
+
+
+def _langue_session():
+    """Langue choisie avant la connexion (conservée après start_session)."""
+    return {k: session[k] for k in _LANG_KEYS if k in session}
+
+
+def _supprimer_logo(nom):
+    """Supprime un logo du dossier static/img (nom nettoyé : pas de traversée de chemin)."""
+    if not nom:
+        return
+    chemin = os.path.join('static/img', os.path.basename(nom))
+    try:
+        if os.path.isfile(chemin):
+            os.remove(chemin)
+    except OSError as e:
+        print(f"Erreur suppression logo: {e}")
 
 
 # ======================================
@@ -56,15 +99,22 @@ def admin_login():
             flash("Email et mot de passe administrateur requis.", "error")
             return render_template('admin_login.html')
 
-        if email == ADMIN_CREDENTIALS['email'] and password == ADMIN_CREDENTIALS['password']:
-            session['admin_logged_in'] = True
-            session['user_type'] = 'admin'
-            session['admin_email'] = email
-            session['last_activity'] = datetime.utcnow().isoformat()
+        admin_email = ADMIN_CREDENTIALS['email'] or ''
+        admin_hash = ADMIN_CREDENTIALS['password_hash']
+
+        # Les deux vérifications sont toujours faites (pas de sortie anticipée mesurable)
+        email_ok = secrets.compare_digest(email.lower().encode(), admin_email.lower().encode())
+        pass_ok = check_password_safe(admin_hash, password)
+
+        if admin_email and admin_hash and email_ok and pass_ok:
+            start_session(**_langue_session(), admin_logged_in=True,
+                          user_type='admin', admin_email=admin_email)
+            security_log('admin_connexion_ok')
             flash("✅ Connexion administrateur réussie !", "success")
             return redirect(url_for('auth.register_ecole'))
-        else:
-            flash("❌ Identifiants administrateur incorrects", "error")
+
+        security_log('admin_connexion_echec', email=email[:80])
+        flash("❌ Identifiants administrateur incorrects", "error")
 
     return render_template('admin_login.html')
 
@@ -83,32 +133,36 @@ def register_ecole():
     demandes = Ecole.query.filter_by(statut='en_attente').order_by(Ecole.id.desc()).all()
 
     if request.method == 'POST':
-        nom = request.form.get('nom', '').strip()
-        email = request.form.get('email', '').strip()
+        nom = clean_text(request.form.get('nom'), 150)
+        email = clean_text(request.form.get('email'), 254).lower()
         password = request.form.get('password', '')
-        directeur = request.form.get('directeur', '').strip()
-        adresse = request.form.get('adresse', '').strip()
-        telephone = request.form.get('telephone', '').strip()
-        type_ecole = request.form.get('type_ecole', 'francaise')
+        directeur = clean_text(request.form.get('directeur'), 150)
+        adresse = clean_text(request.form.get('adresse'), 250)
+        telephone = clean_text(request.form.get('telephone'), 30)
+        type_ecole = _type_ecole(request.form.get('type_ecole', 'francaise'))
 
         if not all([nom, email, password]):
             flash("Tous les champs obligatoires doivent être remplis.", "error")
             return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
 
-        if Ecole.query.filter_by(email=email).first():
+        if not _email_valide(email):
+            flash("Adresse email invalide.", "error")
+            return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
+
+        erreurs = valider_mot_de_passe(password, email=email)
+        if erreurs:
+            flash(erreurs[0], "error")
+            return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
+
+        if Ecole.query.filter(db.func.lower(Ecole.email) == email).first():
             flash("❌ Cet email est déjà utilisé par une autre école.", "error")
             return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
 
-        logo = None
-        if 'logo' in request.files:
-            file = request.files['logo']
-            if file.filename != '':
-                filename = format_filename(file.filename, f"logo_{email.replace('@', '_').replace('.', '_')}")
-                upload_dir = 'static/img'
-                os.makedirs(upload_dir, exist_ok=True)
-                filepath = os.path.join(upload_dir, filename)
-                file.save(filepath)
-                logo = filename
+        try:
+            logo = sauvegarder_logo(request.files.get('logo'))
+        except ValueError as e:
+            flash(str(e), "error")
+            return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
 
         try:
             ecole = Ecole(
@@ -125,11 +179,14 @@ def register_ecole():
             db.session.add(ecole)
             db.session.commit()
 
+            security_log('admin_ecole_creee', ecole=ecole.id)
             flash(f"✅ École '{nom}' enregistrée avec succès !", "success")
             return redirect(url_for('auth.register_ecole'))
 
-        except Exception as e:
+        except Exception:
             db.session.rollback()
+            _supprimer_logo(logo)
+            current_app.logger.exception("Erreur enregistrement école")
             flash("❌ Erreur lors de l'enregistrement de l'école.", "error")
             return render_template('register_ecole.html', ecoles=ecoles, demandes=demandes)
 
@@ -146,7 +203,7 @@ def admin_settings():
     from models import Config
 
     if request.method == 'POST':
-        whatsapp = request.form.get('whatsapp_number', '').strip()
+        whatsapp = clean_text(request.form.get('whatsapp_number'), 30)
         Config.set('whatsapp_number', whatsapp)
         flash("✅ Paramètres enregistrés avec succès !", "success")
         return redirect(url_for('auth.admin_settings'))
@@ -162,18 +219,23 @@ def admin_edit_ecole():
         flash("Accès réservé aux administrateurs", "error")
         return redirect(url_for('auth.admin_login'))
 
-    ecole_id = request.form.get('ecole_id')
-    nom = request.form.get('nom')
-    email = request.form.get('email')
-    directeur = request.form.get('directeur')
-    telephone = request.form.get('telephone')
-    adresse = request.form.get('adresse')
-    type_ecole = request.form.get('type_ecole', 'francaise')
+    ecole_id = request.form.get('ecole_id', type=int)
+    nom = clean_text(request.form.get('nom'), 150)
+    email = clean_text(request.form.get('email'), 254).lower()
+    directeur = clean_text(request.form.get('directeur'), 150)
+    telephone = clean_text(request.form.get('telephone'), 30)
+    adresse = clean_text(request.form.get('adresse'), 250)
+    type_ecole = _type_ecole(request.form.get('type_ecole', 'francaise'))
+
+    if not nom or not _email_valide(email):
+        flash("Nom et adresse email valides obligatoires.", "error")
+        return redirect(url_for('auth.register_ecole'))
 
     try:
-        ecole = Ecole.query.get(ecole_id)
+        ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole:
-            autre_ecole = Ecole.query.filter(Ecole.email == email, Ecole.id != ecole_id).first()
+            autre_ecole = Ecole.query.filter(db.func.lower(Ecole.email) == email,
+                                             Ecole.id != ecole.id).first()
             if autre_ecole:
                 flash("Cet email est déjà utilisé par une autre école", "error")
                 return redirect(url_for('auth.register_ecole'))
@@ -185,13 +247,14 @@ def admin_edit_ecole():
             ecole.adresse = adresse
             ecole.type_ecole = type_ecole
             db.session.commit()
+            security_log('admin_ecole_modifiee', ecole=ecole.id)
             flash(f"École '{nom}' modifiée avec succès", "success")
         else:
             flash("École introuvable", "error")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
+        current_app.logger.exception("Erreur modification école")
         flash("Erreur lors de la modification", "error")
-        print(f"Erreur: {e}")
 
     return redirect(url_for('auth.register_ecole'))
 
@@ -203,22 +266,26 @@ def admin_toggle_status():
         flash("Accès réservé aux administrateurs", "error")
         return redirect(url_for('auth.admin_login'))
 
-    ecole_id = request.form.get('ecole_id')
+    ecole_id = request.form.get('ecole_id', type=int)
     action = request.form.get('action')
+    if action not in ('suspendre', 'activer'):
+        flash("Action invalide.", "error")
+        return redirect(url_for('auth.register_ecole'))
 
     try:
-        ecole = Ecole.query.get(ecole_id)
+        ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole:
             ecole.statut = 'suspendu' if action == 'suspendre' else 'actif'
             db.session.commit()
+            security_log('admin_statut_ecole', ecole=ecole.id, statut=ecole.statut)
             action_text = 'suspendue' if ecole.statut == 'suspendu' else 'activée'
             flash(f"École '{ecole.nom}' {action_text} avec succès", "success")
         else:
             flash("École introuvable", "error")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
+        current_app.logger.exception("Erreur changement de statut")
         flash("Erreur lors du changement de statut", "error")
-        print(f"Erreur: {e}")
 
     return redirect(url_for('auth.register_ecole'))
 
@@ -236,14 +303,7 @@ def admin_delete_ecole():
         ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole:
             nom = ecole.nom
-
-            if hasattr(ecole, 'logo') and ecole.logo:
-                try:
-                    logo_path = os.path.join('static/img', ecole.logo)
-                    if os.path.exists(logo_path):
-                        os.remove(logo_path)
-                except Exception as e:
-                    print(f"Erreur suppression logo: {e}")
+            logo = getattr(ecole, 'logo', None)
 
             from models import (Eleve, Note, Matiere, Creneau, Professeur,
                                 ProfesseurAffectation, BulletinVerification,
@@ -322,15 +382,15 @@ def admin_delete_ecole():
                 db.session.delete(ecole)
             db.session.commit()
 
+            _supprimer_logo(logo)   # seulement après le succès de la suppression en base
+            security_log('admin_ecole_supprimee', ecole=ecole_id)
             flash(f"École '{nom}' et toutes ses données supprimées définitivement", "success")
         else:
             flash("École introuvable", "error")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        flash(f"Erreur lors de la suppression: {str(e)}", "error")
-        print(f"Erreur détaillée: {e}")
-        import traceback
-        traceback.print_exc()
+        current_app.logger.exception("Erreur suppression école")
+        flash("Erreur lors de la suppression. Consultez les journaux du serveur.", "error")
 
     return redirect(url_for('auth.register_ecole'))
 
@@ -342,20 +402,21 @@ def admin_approve_ecole():
         flash("Accès réservé aux administrateurs", "error")
         return redirect(url_for('auth.admin_login'))
 
-    ecole_id = request.form.get('ecole_id')
+    ecole_id = request.form.get('ecole_id', type=int)
 
     try:
-        ecole = Ecole.query.get(ecole_id)
+        ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole and ecole.statut == 'en_attente':
             ecole.statut = 'actif'
             db.session.commit()
+            security_log('admin_demande_acceptee', ecole=ecole.id)
             flash(f"✅ Demande de '{ecole.nom}' acceptée. L'école est maintenant active.", "success")
         else:
             flash("Demande introuvable ou déjà traitée.", "error")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
+        current_app.logger.exception("Erreur approbation")
         flash("Erreur lors de l'approbation.", "error")
-        print(f"Erreur: {e}")
 
     return redirect(url_for('auth.register_ecole', tab='demandes'))
 
@@ -367,29 +428,24 @@ def admin_reject_ecole():
         flash("Accès réservé aux administrateurs", "error")
         return redirect(url_for('auth.admin_login'))
 
-    ecole_id = request.form.get('ecole_id')
+    ecole_id = request.form.get('ecole_id', type=int)
 
     try:
-        ecole = Ecole.query.get(ecole_id)
+        ecole = db.session.get(Ecole, ecole_id) if ecole_id else None
         if ecole and ecole.statut == 'en_attente':
             nom = ecole.nom
-            # Supprimer le logo si présent
-            if ecole.logo:
-                try:
-                    logo_path = os.path.join('static/img', ecole.logo)
-                    if os.path.exists(logo_path):
-                        os.remove(logo_path)
-                except Exception as e:
-                    print(f"Erreur suppression logo: {e}")
+            logo = ecole.logo
             db.session.delete(ecole)
             db.session.commit()
+            _supprimer_logo(logo)
+            security_log('admin_demande_refusee', ecole=ecole_id)
             flash(f"❌ Demande de '{nom}' refusée et supprimée.", "warning")
         else:
             flash("Demande introuvable ou déjà traitée.", "error")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
+        current_app.logger.exception("Erreur refus de demande")
         flash("Erreur lors du refus.", "error")
-        print(f"Erreur: {e}")
 
     return redirect(url_for('auth.register_ecole', tab='demandes'))
 
@@ -397,6 +453,7 @@ def admin_reject_ecole():
 @auth_bp.route('/admin/logout')
 def admin_logout():
     """Déconnexion administrateur"""
+    security_log('admin_deconnexion')
     session.clear()
     flash("Déconnexion administrateur réussie", "info")
     return redirect(url_for('auth.index'))
@@ -417,9 +474,12 @@ def login():
             flash("Email et mot de passe requis.", "error")
             return render_template('login.html')
 
-        ecole = Ecole.query.filter_by(email=email).first()
+        ecole = Ecole.query.filter(db.func.lower(Ecole.email) == email.lower()).first()
 
-        if ecole and check_password_hash(ecole.mot_de_passe, password):
+        # Vérification en temps constant, même si le compte n'existe pas
+        mot_de_passe_ok = check_password_safe(ecole.mot_de_passe if ecole else None, password)
+
+        if ecole and mot_de_passe_ok:
             statut = getattr(ecole, 'statut', 'actif')
 
             if statut == 'en_attente':
@@ -427,15 +487,14 @@ def login():
                 return render_template('login.html')
 
             if statut == 'suspendu':
+                security_log('connexion_ecole_suspendue', ecole=ecole.id)
                 flash("Votre école est actuellement suspendue. Contactez l'administrateur.", "error")
                 return render_template('login.html')
 
-            session.clear()
-            session['ecole_id'] = ecole.id
-            session['ecole_nom'] = ecole.nom
-            session['user_type'] = 'ecole'
-            session['type_ecole'] = ecole.type_ecole
-            session['last_activity'] = datetime.utcnow().isoformat()
+            # Nouvelle session propre (anti fixation de session), langue conservée
+            start_session(**_langue_session(), ecole_id=ecole.id, ecole_nom=ecole.nom,
+                          user_type='ecole', type_ecole=ecole.type_ecole)
+            security_log('connexion_ok', ecole=ecole.id)
 
             flash(f"Bienvenue {ecole.nom} !", "success")
 
@@ -443,8 +502,9 @@ def login():
                 return redirect(url_for('main.dashboard_ar'))
             else:
                 return redirect(url_for('main.dashboard'))
-        else:
-            flash("Email ou mot de passe incorrect", "error")
+
+        security_log('connexion_echec', email=email[:80])
+        flash("Email ou mot de passe incorrect", "error")
 
     return render_template('login.html')
 
@@ -453,36 +513,36 @@ def login():
 def ecole_register():
     """Auto-inscription d'une école — compte créé avec statut 'en_attente'"""
     if request.method == 'POST':
-        nom = request.form.get('nom', '').strip()
-        email = request.form.get('email', '').strip()
+        nom = clean_text(request.form.get('nom'), 150)
+        email = clean_text(request.form.get('email'), 254).lower()
         password = request.form.get('password', '')
-        directeur = request.form.get('directeur', '').strip()
-        adresse = request.form.get('adresse', '').strip()
-        telephone = request.form.get('telephone', '').strip()
-        type_ecole = request.form.get('type_ecole', 'francaise')
+        directeur = clean_text(request.form.get('directeur'), 150)
+        adresse = clean_text(request.form.get('adresse'), 250)
+        telephone = clean_text(request.form.get('telephone'), 30)
+        type_ecole = _type_ecole(request.form.get('type_ecole', 'francaise'))
 
         if not all([nom, email, password]):
             flash("Nom, email et mot de passe sont obligatoires.", "error")
             return render_template('login.html', open_register=True)
 
-        if len(password) < 6:
-            flash("Le mot de passe doit contenir au moins 6 caractères.", "error")
+        if not _email_valide(email):
+            flash("Adresse email invalide.", "error")
             return render_template('login.html', open_register=True)
 
-        if Ecole.query.filter_by(email=email).first():
+        erreurs = valider_mot_de_passe(password, email=email)
+        if erreurs:
+            flash(erreurs[0], "error")
+            return render_template('login.html', open_register=True)
+
+        if Ecole.query.filter(db.func.lower(Ecole.email) == email).first():
             flash("❌ Cet email est déjà utilisé.", "error")
             return render_template('login.html', open_register=True)
 
-        logo = None
-        if 'logo' in request.files:
-            file = request.files['logo']
-            if file.filename != '':
-                filename = format_filename(file.filename, f"logo_{email.replace('@', '_').replace('.', '_')}")
-                upload_dir = 'static/img'
-                os.makedirs(upload_dir, exist_ok=True)
-                filepath = os.path.join(upload_dir, filename)
-                file.save(filepath)
-                logo = filename
+        try:
+            logo = sauvegarder_logo(request.files.get('logo'))
+        except ValueError as e:
+            flash(str(e), "error")
+            return render_template('login.html', open_register=True)
 
         try:
             ecole = Ecole(
@@ -498,14 +558,16 @@ def ecole_register():
             )
             db.session.add(ecole)
             db.session.commit()
+            security_log('inscription_ecole', ecole=ecole.id)
 
             # Redirige vers login avec indicateur de succès
             return redirect(url_for('auth.login', registered=1))
 
-        except Exception as e:
+        except Exception:
             db.session.rollback()
+            _supprimer_logo(logo)
+            current_app.logger.exception("Erreur inscription école")
             flash("❌ Erreur lors de l'inscription. Veuillez réessayer.", "error")
-            print(f"Erreur inscription: {e}")
             return render_template('login.html', open_register=True)
 
     # GET → affiche le formulaire d'inscription
@@ -529,6 +591,7 @@ def logout():
 # ════════════════════════════════════════════════════════════════
 #  MOT DE PASSE OUBLIÉ (SendGrid)
 #  Nécessite la table PasswordResetToken dans models.py
+#  ⚠️ La colonne `token` doit accepter au moins 64 caractères (hash SHA-256).
 # ════════════════════════════════════════════════════════════════
 
 def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
@@ -539,6 +602,10 @@ def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
     if not api_key:
         print("⚠️ SENDGRID_API_KEY non configuré")
         return False
+
+    # Les données saisies par l'utilisateur sont échappées avant d'entrer dans le HTML
+    destinataire_nom = html.escape(destinataire_nom or '')
+    destinataire_email_html = html.escape(destinataire_email or '')
 
     message = Mail(
         from_email=from_email,
@@ -596,7 +663,7 @@ def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
     <div style="background:#f8f9fa;border-top:1px solid #e8edf2;padding:16px 32px;text-align:center;">
       <p style="color:#aab0ba;font-size:10px;margin:0;">
         EduBulletin — Système de gestion scolaire 🇨🇮<br>
-        Cet email a été envoyé à {destinataire_email}
+        Cet email a été envoyé à {destinataire_email_html}
       </p>
     </div>
 
@@ -609,7 +676,7 @@ def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
     try:
         sg = SendGridAPIClient(api_key)
         response = sg.send(message)
-        print(f"✅ Email reset envoyé à {destinataire_email} — status {response.status_code}")
+        print(f"✅ Email reset envoyé — status {response.status_code}")
         return True
     except Exception as e:
         print(f"❌ Erreur SendGrid : {e}")
@@ -626,30 +693,37 @@ def mot_de_passe_oublie():
             flash("Veuillez saisir votre adresse email.", "error")
             return redirect(url_for('auth.mot_de_passe_oublie'))
 
-        ecole = Ecole.query.filter_by(email=email).first()
+        ecole = Ecole.query.filter(db.func.lower(Ecole.email) == email).first()
 
         # Toujours afficher le même message (sécurité — ne pas révéler si l'email existe)
         if ecole:
-            # Invalider les anciens tokens
-            PasswordResetToken.query.filter_by(ecole_id=ecole.id, used=False).update({'used': True})
-            db.session.flush()
+            # URL de base : variable d'environnement obligatoire en production
+            # (l'en-tête Host peut être falsifié → lien de réinitialisation piégé)
+            base_url = os.environ.get('APP_BASE_URL')
+            if not base_url and not is_production():
+                base_url = request.host_url
+            if base_url:
+                base_url = base_url.rstrip('/')
 
-            # Créer un nouveau token
-            token = secrets.token_urlsafe(32)
-            reset_token = PasswordResetToken(
-                ecole_id=ecole.id,
-                token=token,
-                expires_at=datetime.utcnow() + timedelta(hours=1)
-            )
-            db.session.add(reset_token)
-            db.session.commit()
+                # Invalider les anciens tokens
+                PasswordResetToken.query.filter_by(ecole_id=ecole.id, used=False).update({'used': True})
+                db.session.flush()
 
-            # Construire l'URL de reset
-            base_url = os.environ.get('APP_BASE_URL', request.host_url.rstrip('/'))
-            reset_url = f"{base_url}/reinitialiser-mot-de-passe/{token}"
+                # Créer un nouveau token : seul son HASH est stocké en base
+                token = secrets.token_urlsafe(32)
+                reset_token = PasswordResetToken(
+                    ecole_id=ecole.id,
+                    token=hash_token(token),
+                    expires_at=datetime.utcnow() + timedelta(hours=1)
+                )
+                db.session.add(reset_token)
+                db.session.commit()
+                security_log('reset_mdp_demande', ecole=ecole.id)
 
-            # Envoyer l'email
-            envoyer_email_reset(ecole.email, ecole.nom, reset_url)
+                reset_url = f"{base_url}/reinitialiser-mot-de-passe/{token}"
+                envoyer_email_reset(ecole.email, ecole.nom, reset_url)
+            else:
+                current_app.logger.error("APP_BASE_URL non définie : e-mail de réinitialisation non envoyé.")
 
         flash(
             "Si cette adresse email est enregistrée, vous recevrez un lien de réinitialisation dans quelques minutes.",
@@ -664,10 +738,11 @@ def mot_de_passe_oublie():
 def reinitialiser_mot_de_passe(token):
     from models import PasswordResetToken
 
-    reset_token = PasswordResetToken.query.filter_by(token=token, used=False).first()
+    reset_token = PasswordResetToken.query.filter_by(token=hash_token(token), used=False).first()
 
     # Vérifier validité du token
     if not reset_token or reset_token.expires_at < datetime.utcnow():
+        security_log('reset_mdp_jeton_invalide')
         flash("Ce lien est invalide ou a expiré. Veuillez faire une nouvelle demande.", "error")
         return redirect(url_for('auth.mot_de_passe_oublie'))
 
@@ -675,8 +750,11 @@ def reinitialiser_mot_de_passe(token):
         password         = request.form.get('password', '')
         password_confirm = request.form.get('password_confirm', '')
 
-        if len(password) < 6:
-            flash("Le mot de passe doit contenir au moins 6 caractères.", "error")
+        ecole = reset_token.ecole
+
+        erreurs = valider_mot_de_passe(password, email=ecole.email)
+        if erreurs:
+            flash(erreurs[0], "error")
             return redirect(url_for('auth.reinitialiser_mot_de_passe', token=token))
 
         if password != password_confirm:
@@ -684,12 +762,12 @@ def reinitialiser_mot_de_passe(token):
             return redirect(url_for('auth.reinitialiser_mot_de_passe', token=token))
 
         # Mettre à jour le mot de passe
-        ecole = reset_token.ecole
         ecole.mot_de_passe = generate_password_hash(password)
 
-        # Invalider le token
-        reset_token.used = True
+        # Invalider ce jeton ET tous les autres jetons de l'école
+        PasswordResetToken.query.filter_by(ecole_id=ecole.id, used=False).update({'used': True})
         db.session.commit()
+        security_log('reset_mdp_ok', ecole=ecole.id)
 
         flash("Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.", "success")
         return redirect(url_for('auth.login'))

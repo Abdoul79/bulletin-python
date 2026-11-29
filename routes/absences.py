@@ -2,26 +2,27 @@
 routes/absences.py
 Blueprint de gestion des absences
 """
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify, abort
-from models import db, Eleve, Classe, Absence, Ecole
-from datetime import date, datetime, timedelta
-from functools import wraps
 from collections import defaultdict
+from datetime import date, timedelta
+
+from flask import (Blueprint, render_template, request, redirect, url_for,
+                   flash, session, abort)
+
+from models import db, Eleve, Classe, Absence, Ecole
+from utils import login_required      # redirige vers auth.login si non connecté
+from security import clean_text
 
 absences_bp = Blueprint('absences', __name__)
 
-
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'ecole_id' not in session:
-            return redirect(url_for('main.login'))
-        return f(*args, **kwargs)
-    return decorated
+# Une date saisie ne peut pas être plus éloignée que ça d'aujourd'hui (anti valeurs absurdes)
+MAX_ECART_JOURS = 800
 
 
 def get_ecole():
-    return Ecole.query.get(session['ecole_id'])
+    ecole = db.session.get(Ecole, session['ecole_id'])
+    if not ecole:
+        abort(403)
+    return ecole
 
 
 def is_arabe(ecole):
@@ -29,6 +30,17 @@ def is_arabe(ecole):
     if lang in ('ar', 'arabic', 'arabe'):
         return True
     return ecole.type_ecole in ('arabe', 'franco_arabe', 'franco-arabe')
+
+
+def _parse_date(valeur):
+    """Date valide et raisonnable, sinon aujourd'hui."""
+    try:
+        d = date.fromisoformat(valeur) if valeur else date.today()
+    except ValueError:
+        return date.today()
+    if abs((d - date.today()).days) > MAX_ECART_JOURS:
+        return date.today()
+    return d
 
 
 # ══════════════════════════════════════════════════════════════
@@ -45,29 +57,32 @@ def feuille_absences(classe_id):
         abort(403)
 
     # Date sélectionnée (aujourd'hui par défaut)
-    date_str = request.args.get('date') or request.form.get('date')
-    try:
-        date_sel = date.fromisoformat(date_str) if date_str else date.today()
-    except ValueError:
-        date_sel = date.today()
+    date_sel = _parse_date(request.args.get('date') or request.form.get('date'))
 
     eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False)\
                         .order_by(Eleve.nom, Eleve.prenom).all()
 
     # ── POST : enregistrer les absences ──────────────────#
     if request.method == 'POST':
+        # On n'enregistre pas d'absence pour une date future
+        if date_sel > date.today():
+            flash("Impossible d'enregistrer des absences pour une date future.", 'warning')
+            return redirect(url_for('absences.feuille_absences',
+                                    classe_id=classe_id, date=date.today().isoformat()))
+
+        # Absences déjà enregistrées ce jour-là : UNE seule requête
+        existantes = {
+            a.eleve_id: a
+            for a in Absence.query.filter_by(classe_id=classe_id, date_absence=date_sel).all()
+        }
+
         for eleve in eleves:
             matin      = f'matin_{eleve.id}'      in request.form
             apres_midi = f'apres_midi_{eleve.id}' in request.form
             justifiee  = f'justifie_{eleve.id}'   in request.form
-            motif      = request.form.get(f'motif_{eleve.id}', '').strip() or None
+            motif      = clean_text(request.form.get(f'motif_{eleve.id}'), 200) or None
 
-            # Chercher une absence existante pour ce jour
-            absence = Absence.query.filter_by(
-                eleve_id=eleve.id,
-                classe_id=classe_id,
-                date_absence=date_sel
-            ).first()
+            absence = existantes.get(eleve.id)
 
             if matin or apres_midi:
                 if absence:
@@ -76,7 +91,7 @@ def feuille_absences(classe_id):
                     absence.justifiee  = justifiee
                     absence.motif      = motif
                 else:
-                    absence = Absence(
+                    db.session.add(Absence(
                         eleve_id=eleve.id,
                         classe_id=classe_id,
                         date_absence=date_sel,
@@ -84,12 +99,10 @@ def feuille_absences(classe_id):
                         apres_midi=apres_midi,
                         justifiee=justifiee,
                         motif=motif
-                    )
-                    db.session.add(absence)
-            else:
+                    ))
+            elif absence:
                 # Plus d'absence → supprimer si elle existait
-                if absence:
-                    db.session.delete(absence)
+                db.session.delete(absence)
 
         db.session.commit()
         flash(f'Absences du {date_sel.strftime("%d/%m/%Y")} enregistrées.', 'success')
@@ -110,20 +123,22 @@ def feuille_absences(classe_id):
     lundi = date_sel - timedelta(days=date_sel.weekday())
     semaine = [lundi + timedelta(days=i) for i in range(6)]  # lun → sam
 
-    # Stats du mois pour chaque élève
+    # Stats du mois pour chaque élève (UNE requête pour toute la classe)
     debut_mois = date_sel.replace(day=1)
-    fin_mois   = (debut_mois.replace(month=debut_mois.month % 12 + 1, day=1)
+    fin_mois   = (debut_mois.replace(month=debut_mois.month + 1, day=1)
                   if debut_mois.month < 12
                   else debut_mois.replace(year=debut_mois.year + 1, month=1, day=1))
 
-    stats_mois = {}
-    for eleve in eleves:
-        abs_mois = Absence.query.filter(
-            Absence.eleve_id  == eleve.id,
+    par_eleve = defaultdict(list)
+    for a in Absence.query.filter(
             Absence.classe_id == classe_id,
             Absence.date_absence >= debut_mois,
-            Absence.date_absence <  fin_mois
-        ).all()
+            Absence.date_absence <  fin_mois).all():
+        par_eleve[a.eleve_id].append(a)
+
+    stats_mois = {}
+    for eleve in eleves:
+        abs_mois = par_eleve.get(eleve.id, [])
         total_dj = sum(a.nb_demi_journees for a in abs_mois)
         stats_mois[eleve.id] = {
             'total_demi':   total_dj,
@@ -154,17 +169,19 @@ def bilan_absences(classe_id):
     if classe.ecole_id != ecole.id:
         abort(403)
 
-    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False )\
+    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False)\
                         .order_by(Eleve.nom, Eleve.prenom).all()
 
-    # Toutes les absences de la classe
-    toutes = Absence.query.filter_by(classe_id=classe_id)\
-                          .order_by(Absence.date_absence).all()
+    # Toutes les absences de la classe, regroupées par élève
+    par_eleve = defaultdict(list)
+    for a in Absence.query.filter_by(classe_id=classe_id)\
+                          .order_by(Absence.date_absence).all():
+        par_eleve[a.eleve_id].append(a)
 
     # Construire le bilan par élève
     bilan = {}
     for eleve in eleves:
-        abs_eleve = [a for a in toutes if a.eleve_id == eleve.id]
+        abs_eleve = par_eleve.get(eleve.id, [])
         total_dj  = sum(a.nb_demi_journees for a in abs_eleve)
         bilan[eleve.id] = {
             'eleve':        eleve,

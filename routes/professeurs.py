@@ -2,18 +2,25 @@
 routes/professeurs.py
 Blueprint gestion des professeurs + authentification professeur
 """
+import re
+from functools import wraps
+
 from flask import (Blueprint, render_template, request, redirect,
                    url_for, flash as _flash, session, jsonify)
+from werkzeug.security import generate_password_hash
+
 from models import db, Ecole, Classe, Matiere, Professeur, ProfesseurAffectation, Note, Eleve
-from utils import matieres_de_classe
-from werkzeug.security import generate_password_hash, check_password_hash
-from functools import wraps
-import os
+from utils import login_required, matieres_de_classe, validate_note
+from security import (check_password_safe, clean_text, security_log,
+                      start_session, valider_mot_de_passe)
 
 professeurs_bp = Blueprint('professeurs', __name__)
 
+TRIMESTRES = ('T1', 'T2', 'T3')
+_EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$')
+_LANG_KEYS = ('prof_lang', 'lang', 'langue', 'language')
+
 # ═════════════ LANGUE (FR / AR) ═════════════
-import re
 ARABIC_TYPES = ('arabe', 'franco_arabe', 'franco-arabe')
 
 
@@ -39,13 +46,18 @@ def tpl(name, arabic):
 
 _FLASH_AR = [
     (r'^Tous les champs obligatoires doivent être remplis\.$', 'يجب ملء جميع الحقول الإلزامية.'),
-    (r'^Le mot de passe doit contenir au moins 6 caractères\.$', 'يجب أن تحتوي كلمة المرور على 6 أحرف على الأقل.'),
+    (r'^Adresse email invalide\.$', 'عنوان البريد الإلكتروني غير صالح.'),
+    # Règles de mot de passe (security.valider_mot_de_passe)
+    (r'^Le mot de passe doit contenir au moins 8 caractères\.$', 'يجب أن تحتوي كلمة المرور على 8 أحرف على الأقل.'),
+    (r'^Le mot de passe est trop long \(128 caractères maximum\)\.$', 'كلمة المرور طويلة جداً (128 حرفاً كحد أقصى).'),
+    (r'^Le mot de passe doit contenir au moins une lettre et un chiffre\.$', 'يجب أن تحتوي كلمة المرور على حرف ورقم على الأقل.'),
+    (r'^Ce mot de passe est trop courant\. Choisissez-en un autre\.$', 'كلمة المرور شائعة جداً. اختر كلمة أخرى.'),
+    (r"^Le mot de passe ne doit pas être identique à l'e-mail\.$", 'يجب ألا تكون كلمة المرور مطابقة للبريد الإلكتروني.'),
     (r"^L'email (.+) est déjà utilisé\.$", 'البريد الإلكتروني {0} مستخدم مسبقاً.'),
     (r'^Professeur (.+) ajouté avec succès\.$', 'تمت إضافة الأستاذ {0} بنجاح.'),
     (r'^Professeur (.+) supprimé\.$', 'تم حذف الأستاذ {0}.'),
     (r'^Professeur (.+) activé\.$', 'تم تفعيل الأستاذ {0}.'),
     (r'^Professeur (.+) désactivé\.$', 'تم تعطيل الأستاذ {0}.'),
-    (r'^Le nouveau mot de passe doit contenir au moins 6 caractères\.$', 'يجب أن تحتوي كلمة المرور الجديدة على 6 أحرف على الأقل.'),
     (r'^Mot de passe de (.+) réinitialisé\.$', 'تمت إعادة تعيين كلمة مرور {0}.'),
     (r'^Sélectionnez une classe et une matière\.$', 'اختر قسماً ومادة.'),
     (r"^Cette matière n'est pas dans l'emploi du temps de cette classe\.$", 'هذه المادة غير موجودة في جدول هذا القسم.'),
@@ -58,6 +70,7 @@ _FLASH_AR = [
     (r'^Bienvenue, (.+) !$', 'مرحباً، {0}!'),
     (r"^Vous n'êtes pas autorisé à saisir des notes pour cette matière\.$", 'غير مصرح لك بإدخال نقاط هذه المادة.'),
     (r'^Notes (.+) — (.+) enregistrées\.$', 'تم حفظ نقاط {0} — {1}.'),
+    (r'^(\d+) note\(s\) invalide\(s\) ignorée\(s\) \(valeur de 0 à 20\)\.$', 'تم تجاهل {0} نقطة(ات) غير صالحة (القيمة من 0 إلى 20).'),
 ]
 _FLASH_AR = [(re.compile(rx), ar) for rx, ar in _FLASH_AR]
 
@@ -65,9 +78,9 @@ _FLASH_AR = [(re.compile(rx), ar) for rx, ar in _FLASH_AR]
 def _current_is_arabic():
     if request.path.startswith('/prof/'):          # espace professeur
         pid = session.get('professeur_id')
-        return prof_is_arabic(Professeur.query.get(pid) if pid else None)
+        return prof_is_arabic(db.session.get(Professeur, pid) if pid else None)
     eid = session.get('ecole_id')                  # espace école
-    return school_is_arabic(Ecole.query.get(eid) if eid else None)
+    return school_is_arabic(db.session.get(Ecole, eid) if eid else None)
 
 
 def flash(message, category='message'):
@@ -81,17 +94,12 @@ def flash(message, category='message'):
     _flash(message, category)
 
 
+def _langue_session():
+    return {k: session[k] for k in _LANG_KEYS if k in session}
+
 
 # ── Décorateurs ──────────────────────────────────────────────
-
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'ecole_id' not in session:
-            return redirect(url_for('auth.login'))
-        return f(*args, **kwargs)
-    return decorated
-
+# login_required (école) vient de utils.py
 
 def prof_login_required(f):
     @wraps(f)
@@ -110,7 +118,7 @@ def prof_login_required(f):
 @login_required
 def gerer_professeurs():
     """Page de gestion des professeurs (accessible à l'école)"""
-    ecole    = Ecole.query.get(session['ecole_id'])
+    ecole    = db.session.get(Ecole, session['ecole_id'])
     classes  = Classe.query.filter_by(ecole_id=ecole.id).all()
     profs    = Professeur.query.filter_by(ecole_id=ecole.id).order_by(Professeur.nom).all()
 
@@ -119,17 +127,21 @@ def gerer_professeurs():
 
         # ── Ajouter un professeur ──
         if action == 'add':
-            nom      = request.form.get('nom', '').strip()
-            prenom   = request.form.get('prenom', '').strip()
-            email    = request.form.get('email', '').strip().lower()
-            tel      = request.form.get('telephone', '').strip() or None
+            nom      = clean_text(request.form.get('nom'), 100)
+            prenom   = clean_text(request.form.get('prenom'), 100)
+            email    = clean_text(request.form.get('email'), 254).lower()
+            tel      = clean_text(request.form.get('telephone'), 30) or None
             password = request.form.get('password', '').strip()
+
+            erreurs = valider_mot_de_passe(password, email=email) if password else []
 
             if not nom or not prenom or not email or not password:
                 flash("Tous les champs obligatoires doivent être remplis.", "error")
-            elif len(password) < 6:
-                flash("Le mot de passe doit contenir au moins 6 caractères.", "error")
-            elif Professeur.query.filter_by(email=email).first():
+            elif not _EMAIL_RE.match(email):
+                flash("Adresse email invalide.", "error")
+            elif erreurs:
+                flash(erreurs[0], "error")
+            elif Professeur.query.filter(db.func.lower(Professeur.email) == email).first():
                 flash(f"L'email {email} est déjà utilisé.", "error")
             else:
                 prof = Professeur(
@@ -140,35 +152,41 @@ def gerer_professeurs():
                 )
                 db.session.add(prof)
                 db.session.commit()
+                security_log('prof_cree', prof=prof.id, ecole=ecole.id)
                 flash(f"Professeur {prenom} {nom} ajouté avec succès.", "success")
 
         # ── Supprimer un professeur ──
         elif action == 'delete':
-            prof_id = request.form.get('prof_id')
+            prof_id = request.form.get('prof_id', type=int)
             prof    = Professeur.query.filter_by(id=prof_id, ecole_id=ecole.id).first_or_404()
+            nom_complet = prof.nom_complet
             db.session.delete(prof)
             db.session.commit()
-            flash(f"Professeur {prof.nom_complet} supprimé.", "success")
+            security_log('prof_supprime', prof=prof_id, ecole=ecole.id)
+            flash(f"Professeur {nom_complet} supprimé.", "success")
 
         # ── Activer / Désactiver ──
         elif action == 'toggle':
-            prof_id = request.form.get('prof_id')
+            prof_id = request.form.get('prof_id', type=int)
             prof    = Professeur.query.filter_by(id=prof_id, ecole_id=ecole.id).first_or_404()
             prof.actif = not prof.actif
             db.session.commit()
+            security_log('prof_statut', prof=prof.id, actif=prof.actif)
             etat = "activé" if prof.actif else "désactivé"
             flash(f"Professeur {prof.nom_complet} {etat}.", "success")
 
         # ── Réinitialiser le mot de passe ──
         elif action == 'reset_password':
-            prof_id      = request.form.get('prof_id')
+            prof_id      = request.form.get('prof_id', type=int)
             new_password = request.form.get('new_password', '').strip()
             prof         = Professeur.query.filter_by(id=prof_id, ecole_id=ecole.id).first_or_404()
-            if len(new_password) < 6:
-                flash("Le nouveau mot de passe doit contenir au moins 6 caractères.", "error")
+            erreurs = valider_mot_de_passe(new_password, email=prof.email)
+            if erreurs:
+                flash(erreurs[0], "error")
             else:
                 prof.mot_de_passe = generate_password_hash(new_password)
                 db.session.commit()
+                security_log('prof_mdp_reinitialise', prof=prof.id)
                 flash(f"Mot de passe de {prof.nom_complet} réinitialisé.", "success")
 
         return redirect(url_for('professeurs.gerer_professeurs'))
@@ -182,7 +200,7 @@ def gerer_professeurs():
 @professeurs_bp.route('/professeurs/<int:prof_id>/affectations', methods=['GET', 'POST'])
 @login_required
 def gerer_affectations(prof_id):
-    ecole = Ecole.query.get(session['ecole_id'])
+    ecole = db.session.get(Ecole, session['ecole_id'])
     prof  = Professeur.query.filter_by(id=prof_id, ecole_id=ecole.id).first_or_404()
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
 
@@ -225,10 +243,13 @@ def gerer_affectations(prof_id):
         elif action == 'remove':
             aff_id = request.form.get('aff_id', type=int)
             aff    = ProfesseurAffectation.query.get_or_404(aff_id)
+            # L'affectation doit appartenir à CE professeur (donc à cette école)
             if aff.professeur_id == prof.id:
                 db.session.delete(aff)
                 db.session.commit()
                 flash("Affectation supprimée.", "success")
+            else:
+                flash("Accès non autorisé.", "error")
 
         return redirect(url_for('professeurs.gerer_affectations', prof_id=prof.id))
 
@@ -260,22 +281,29 @@ def prof_login():
         return redirect(url_for('professeurs.prof_dashboard'))
 
     if request.method == 'POST':
-        email    = request.form.get('email', '').strip().lower()
+        email    = clean_text(request.form.get('email'), 254).lower()
         password = request.form.get('password', '')
 
-        prof = Professeur.query.filter_by(email=email).first()
+        prof = Professeur.query.filter(db.func.lower(Professeur.email) == email).first()
 
-        if not prof or not check_password_hash(prof.mot_de_passe, password):
+        # Vérification en temps constant, même si le compte n'existe pas
+        mot_de_passe_ok = check_password_safe(prof.mot_de_passe if prof else None, password)
+
+        if not prof or not mot_de_passe_ok:
+            security_log('prof_connexion_echec', email=email[:80])
             flash("Email ou mot de passe incorrect.", "error")
             return redirect(url_for('professeurs.prof_login'))
 
-        if not prof.actif:
+        # Compte désactivé OU école suspendue
+        if not prof.actif or getattr(prof.ecole, 'statut', 'actif') != 'actif':
+            security_log('prof_connexion_refusee', prof=prof.id)
             flash("Votre compte est désactivé. Contactez votre école.", "error")
             return redirect(url_for('professeurs.prof_login'))
 
-        session['professeur_id'] = prof.id
-        session['professeur_nom'] = prof.nom_complet
-        session['user_type']     = 'professeur'
+        # Nouvelle session propre (anti fixation de session), langue conservée
+        start_session(**_langue_session(), professeur_id=prof.id,
+                      professeur_nom=prof.nom_complet, user_type='professeur')
+        security_log('prof_connexion_ok', prof=prof.id)
         flash(f"Bienvenue, {prof.prenom} !", "success")
         return redirect(url_for('professeurs.prof_dashboard'))
 
@@ -284,10 +312,9 @@ def prof_login():
 
 @professeurs_bp.route('/prof/deconnexion')
 def prof_logout():
-    session.pop('professeur_id', None)
-    session.pop('professeur_nom', None)
-    if session.get('user_type') == 'professeur':
-        session.pop('user_type', None)
+    keep = _langue_session()
+    session.clear()
+    session.update(keep)
     return redirect(url_for('professeurs.prof_login'))
 
 
@@ -330,25 +357,35 @@ def prof_saisir_notes(classe_id, matiere_id):
         matiere_id=matiere_id
     ).first()
     if not aff:
+        security_log('prof_acces_refuse', prof=prof.id, classe=classe_id, matiere=matiere_id)
         flash("Vous n'êtes pas autorisé à saisir des notes pour cette matière.", "error")
         return redirect(url_for('professeurs.prof_dashboard'))
 
     classe  = aff.classe
     matiere = aff.matiere
     eleves  = Eleve.query.filter_by(classe_id=classe_id, archive=False).order_by(Eleve.nom, Eleve.prenom).all()
+
     trimestre = request.args.get('trimestre', 'T1')
+    if trimestre not in TRIMESTRES:
+        trimestre = 'T1'
 
     if request.method == 'POST':
         trimestre = request.form.get('trimestre', 'T1')
+        if trimestre not in TRIMESTRES:          # jamais de valeur libre en base
+            trimestre = 'T1'
+
+        invalides = 0
         for eleve in eleves:
             val_str = request.form.get(f'note_{eleve.id}', '').strip()
             if val_str == '':
                 continue
-            try:
-                val = float(val_str.replace(',', '.'))
-                val = max(0.0, min(20.0, val))
-            except ValueError:
+
+            # Valeur numérique finie, entre 0 et 20 (NaN / inf / hors limites refusés)
+            valide, val = validate_note(val_str.replace(',', '.'))
+            if not valide:
+                invalides += 1
                 continue
+            val = round(val, 2)
 
             note = Note.query.filter_by(
                 eleve_id=eleve.id,
@@ -370,6 +407,8 @@ def prof_saisir_notes(classe_id, matiere_id):
 
         db.session.commit()
         flash(f"Notes {trimestre} — {matiere.nom} enregistrées.", "success")
+        if invalides:
+            flash(f"{invalides} note(s) invalide(s) ignorée(s) (valeur de 0 à 20).", "warning")
         return redirect(url_for('professeurs.prof_saisir_notes',
                                 classe_id=classe_id, matiere_id=matiere_id,
                                 trimestre=trimestre))
