@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>إدارة المواد — {{ classe.nom }}</title>
+    <title>الجدول الزمني — {{ classe.nom }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -18,7 +18,7 @@
         .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
         .bg-decor::before { content:''; position:absolute; top:-200px; left:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
         .bg-decor::after  { content:''; position:absolute; bottom:-150px; right:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
-        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+        .grid-dots { position:fixed; inset:0; z-index:0; pointer-events:none; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
 
         /* Navbar */
         .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
@@ -36,6 +36,7 @@
         @keyframes slideDown { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
         .flash-success { background:rgba(39,174,96,0.08); border:1px solid rgba(39,174,96,0.2); color:var(--success-color); }
         .flash-error   { background:rgba(196,98,45,0.08); border:1px solid rgba(196,98,45,0.2); color:var(--rust); }
+        .flash-warning { background:rgba(201,168,76,0.1); border:1px solid rgba(201,168,76,0.3); color:#7a5c10; }
         .flash-close   { margin-right:auto; background:none; border:none; cursor:pointer; color:inherit; opacity:0.6; }
 
         /* Hero */
@@ -45,10 +46,11 @@
         .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:0.78rem; font-weight:700; margin-bottom:12px; }
         .hero h1 { font-size:1.9rem; font-weight:800; color:#e8edf2; line-height:1.3; margin-bottom:4px; }
         .hero h1 span { color:var(--gold-light); }
-        .hero-sub { color:#4a5568; font-size:0.88rem; }
-        .hero-badge { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.2); border-radius:16px; padding:16px 24px; text-align:center; flex-shrink:0; }
+        .hero-sub { color:#8a95a5; font-size:0.88rem; }
+        .hero-badges { display:flex; gap:12px; flex-shrink:0; }
+        .hero-badge { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.2); border-radius:16px; padding:16px 24px; text-align:center; }
         .hero-badge-num { font-size:2rem; font-weight:800; color:var(--gold); line-height:1; }
-        .hero-badge-label { font-size:0.75rem; color:#4a5568; margin-top:4px; }
+        .hero-badge-label { font-size:0.75rem; color:#8a95a5; margin-top:4px; }
 
         /* Form card */
         .form-card { background:white; border:1px solid var(--border); border-radius:24px; margin-bottom:32px; overflow:hidden; animation:fadeUp 0.6s ease 0.1s both; }
@@ -56,22 +58,33 @@
         .form-card-header-left { display:flex; align-items:center; gap:12px; }
         .form-card-icon { width:36px; height:36px; background:rgba(201,168,76,0.15); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:0.95rem; }
         .form-card-title { font-size:0.95rem; font-weight:700; color:var(--gold-light); }
+        .form-card-sub { font-size:0.75rem; color:#8a95a5; }
         .form-card-body { padding:28px; }
 
-        .form-grid { display:grid; grid-template-columns:2fr 2fr 1.5fr 1.2fr auto; gap:14px; align-items:end; }
+        .form-grid { display:grid; grid-template-columns:2fr 1.8fr 1.4fr 1.1fr 1.1fr auto; gap:14px; align-items:end; }
         .field label { display:block; font-size:0.73rem; font-weight:700; color:var(--text-muted); letter-spacing:0.3px; margin-bottom:7px; }
         .field input, .field select {
             width:100%; background:var(--mist); border:1.5px solid var(--border); border-radius:12px;
             padding:11px 14px; color:var(--ink); font-family:'Cairo',sans-serif; font-size:0.9rem;
-            outline:none; transition:all 0.2s; text-align:right;
+            outline:none; transition:all 0.2s; text-align:right; appearance:none;
         }
         .field input:focus, .field select:focus { border-color:var(--gold); background:white; box-shadow:0 0 0 3px rgba(201,168,76,0.12); }
         .field input::placeholder { color:#c8d0da; }
+        .select-wrap { position:relative; }
+        .select-wrap select { padding-left:34px; cursor:pointer; }
+        .select-icon { position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--gold); font-size:0.8rem; }
+        .libre-input { border-style:dashed !important; border-color:rgba(201,168,76,0.4) !important; }
         .form-btns { display:flex; gap:8px; align-items:flex-end; }
         .btn-save { display:flex; align-items:center; justify-content:center; gap:8px; background:var(--ink); color:var(--cream); padding:11px 18px; border-radius:12px; border:2px solid var(--ink); font-family:'Cairo',sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; white-space:nowrap; transition:all 0.25s; height:44px; }
         .btn-save:hover { background:transparent; color:var(--ink); }
-        .btn-reset { width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid var(--border); border-radius:12px; color:var(--text-muted); cursor:pointer; transition:all 0.2s; }
+        .btn-reset { width:44px; height:44px; display:none; align-items:center; justify-content:center; background:transparent; border:1.5px solid var(--border); border-radius:12px; color:var(--text-muted); cursor:pointer; transition:all 0.2s; }
+        .btn-reset.visible { display:flex; }
         .btn-reset:hover { border-color:var(--rust); color:var(--rust); }
+        .form-hint { margin-top:14px; font-size:0.76rem; color:var(--text-muted); display:flex; align-items:center; gap:6px; }
+
+        .notice { margin-top:6px; font-size:11px; color:#7a5c10; background:rgba(201,168,76,0.08); border:1px solid rgba(201,168,76,0.2); border-radius:10px; padding:7px 10px; }
+        .notice a { color:#a8861f; font-weight:700; text-decoration:none; }
+        .notice a:hover { text-decoration:underline; }
 
         /* Section header */
         .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px; }
@@ -80,25 +93,37 @@
         .btn-pdf { display:flex; align-items:center; gap:7px; padding:8px 16px; background:transparent; border:1.5px solid var(--border); border-radius:50px; font-family:'Cairo',sans-serif; font-size:0.82rem; font-weight:600; color:var(--text-muted); cursor:pointer; transition:all 0.2s; }
         .btn-pdf:hover { border-color:var(--ink); color:var(--ink); }
 
-        /* Matières grid */
-        .matieres-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
-
-        .matiere-card { background:white; border:1.5px solid var(--border); border-radius:20px; overflow:hidden; transition:all 0.3s ease; animation:fadeUp 0.5s ease both; }
-        .matiere-card:hover { border-color:var(--gold); box-shadow:0 12px 32px rgba(13,17,23,0.07); transform:translateY(-3px); }
-
-        .matiere-card-top { padding:20px 22px 16px; border-bottom:1px solid var(--mist); }
-        .matiere-nom { font-size:1.05rem; font-weight:800; color:var(--ink); margin-bottom:6px; }
-        .matiere-prof { display:flex; align-items:center; gap:7px; font-size:0.82rem; color:var(--text-muted); }
-        .matiere-prof i { color:var(--gold); }
-
-        .matiere-card-schedule { padding:14px 22px; border-bottom:1px solid var(--mist); }
-        .schedule-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.1); border:1px solid rgba(201,168,76,0.2); color:#7a5c10; padding:7px 14px; border-radius:50px; font-size:0.8rem; font-weight:700; }
-        .schedule-none { font-size:0.8rem; color:#c8d0da; display:flex; align-items:center; gap:6px; }
-
-        .matiere-card-footer { padding:12px 16px; display:flex; justify-content:flex-end; gap:8px; }
-        .icon-btn { width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; transition:all 0.2s; font-size:0.8rem; }
+        /* Emploi du temps par jour */
+        .days-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+        .day-card { background:white; border:1px solid var(--border); border-radius:20px; overflow:hidden; transition:all 0.3s ease; }
+        .day-card:hover { border-color:var(--gold); box-shadow:0 8px 24px rgba(13,17,23,0.06); transform:translateY(-2px); }
+        .day-header { background:var(--ink); padding:14px 20px; display:flex; align-items:center; justify-content:space-between; }
+        .day-name { font-size:1rem; font-weight:800; color:var(--gold-light); }
+        .day-count { background:rgba(201,168,76,0.15); color:var(--gold); border-radius:50px; padding:2px 10px; font-size:0.72rem; font-weight:700; }
+        .day-empty { padding:24px; text-align:center; color:#c8d0da; font-size:0.82rem; }
+        .creneau-list { padding:8px; }
+        .creneau-item { display:flex; align-items:flex-start; justify-content:space-between; padding:12px; border-radius:12px; gap:12px; transition:background 0.15s; }
+        .creneau-item:not(:last-child) { border-bottom:1px solid var(--mist); }
+        .creneau-item:hover { background:rgba(201,168,76,0.04); }
+        .creneau-info { flex:1; min-width:0; }
+        .creneau-name { font-weight:800; color:var(--ink); font-size:0.92rem; margin-bottom:3px; }
+        .creneau-prof { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+        .creneau-prof i { color:var(--gold); font-size:0.7rem; }
+        .badge-reg { background:rgba(99,102,241,0.1); color:#4f46e5; border-radius:6px; padding:1px 7px; font-size:0.66rem; font-weight:700; }
+        .badge-ext { background:rgba(201,168,76,0.1); color:#7a5c10; border-radius:6px; padding:1px 7px; font-size:0.66rem; font-weight:700; }
+        .creneau-right { display:flex; flex-direction:column; align-items:flex-start; gap:8px; flex-shrink:0; }
+        .time-badge { background:var(--ink); color:var(--gold); border-radius:8px; padding:4px 10px; font-size:0.78rem; font-weight:700; }
+        .dur-badge  { background:rgba(201,168,76,0.1); color:#7a5c10; border-radius:8px; padding:3px 8px; font-size:0.72rem; font-weight:600; }
+        .item-actions { display:flex; gap:5px; }
+        .icon-btn { width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; transition:all 0.2s; font-size:0.78rem; }
         .icon-btn.edit:hover { background:var(--ink); border-color:var(--ink); color:var(--cream); }
         .icon-btn.del:hover  { background:rgba(196,98,45,0.1); border-color:rgba(196,98,45,0.3); color:var(--rust); }
+
+        /* Matières sans horaire */
+        .unscheduled { margin-top:20px; background:white; border:1px dashed rgba(201,168,76,0.5); border-radius:20px; overflow:hidden; }
+        .unscheduled .day-header { background:rgba(201,168,76,0.12); }
+        .unscheduled .day-name { color:#7a5c10; }
+        .unscheduled .day-count { background:rgba(201,168,76,0.2); color:#7a5c10; }
 
         /* Empty */
         .empty-state { background:white; border:1px solid var(--border); border-radius:24px; padding:64px 24px; text-align:center; }
@@ -113,9 +138,9 @@
         @keyframes popIn { from{opacity:0;transform:scale(0.95) translateY(10px)} to{opacity:1;transform:scale(1) translateY(0)} }
         .modal-title { font-size:1.2rem; font-weight:800; color:var(--ink); margin-bottom:4px; }
         .modal-sub   { color:var(--text-muted); font-size:0.83rem; margin-bottom:20px; }
-        .delete-info { background:rgba(196,98,45,0.06); border:1px solid rgba(196,98,45,0.18); border-radius:14px; padding:16px; margin-bottom:4px; }
-        .delete-name { font-size:1rem; font-weight:800; color:var(--ink); margin-bottom:4px; }
-        .delete-warn { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:6px; }
+        .delete-info { background:rgba(39,174,96,0.06); border:1px solid rgba(39,174,96,0.2); border-radius:14px; padding:16px; }
+        .delete-name { font-size:1rem; font-weight:800; color:var(--ink); margin-bottom:6px; }
+        .delete-warn { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:flex-start; gap:8px; line-height:1.6; }
         .modal-footer-btns { display:flex; gap:10px; margin-top:20px; }
         .btn-cancel  { flex:1; padding:13px; background:var(--mist); border:none; border-radius:12px; font-family:'Cairo',sans-serif; font-size:0.88rem; font-weight:700; color:var(--text-muted); cursor:pointer; }
         .btn-cancel:hover { background:var(--border); }
@@ -131,17 +156,67 @@
             .hero { padding:28px 24px; }
             .hero-inner { flex-direction:column; align-items:flex-start; }
             .form-grid { grid-template-columns:1fr 1fr; }
-            .matieres-grid { grid-template-columns:repeat(2,1fr); }
+            .days-grid { grid-template-columns:repeat(2,1fr); }
         }
         @media(max-width:560px) {
             .form-grid { grid-template-columns:1fr; }
-            .matieres-grid { grid-template-columns:1fr; }
+            .days-grid { grid-template-columns:1fr; }
         }
     </style>
 </head>
 <body>
 <div class="bg-decor"></div>
 <div class="grid-dots"></div>
+
+{# Ligne d'une حصة (créneau) — utilisée dans les cartes des jours et dans « بدون توقيت » #}
+{% macro ligne(c) %}
+    {% set prof_enregistre = professeurs | selectattr('nom_complet', 'equalto', c.professeur) | list | first | default(None) %}
+    <div class="creneau-item"
+         data-nom="{{ c.matiere.nom }}"
+         data-prof="{{ c.professeur or '' }}"
+         data-jour="{{ c.jour or '' }}"
+         data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
+         data-duree="{{ '%g'|format(c.duree or 1) }}">
+        <div class="creneau-info">
+            <div class="creneau-name">{{ c.matiere.nom }}</div>
+            <div class="creneau-prof">
+                <i class="bi bi-person-fill"></i>
+                {% if c.professeur %}
+                    {{ c.professeur }}
+                    {% if prof_enregistre %}<span class="badge-reg">مسجل</span>{% else %}<span class="badge-ext">خارجي</span>{% endif %}
+                {% else %}
+                    الأستاذ غير معين
+                {% endif %}
+            </div>
+        </div>
+        <div class="creneau-right">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                {% if c.heure %}<span class="time-badge">{{ c.heure.strftime('%H:%M') }}</span>{% endif %}
+                {% if c.heure and c.duree %}<span class="dur-badge">{{ '%g'|format(c.duree) }} س</span>{% endif %}
+            </div>
+            <div class="item-actions">
+                <button type="button" class="icon-btn edit btn-modifier"
+                        data-id="{{ c.id }}"
+                        data-matiere-id="{{ c.matiere_id }}"
+                        data-professeur="{{ c.professeur or '' }}"
+                        data-jour="{{ c.jour or '' }}"
+                        data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
+                        data-duree="{{ '%g'|format(c.duree or 1) }}"
+                        title="تعديل">
+                    <i class="bi bi-pencil"></i>
+                </button>
+                <button type="button" class="icon-btn del btn-supprimer"
+                        data-id="{{ c.id }}"
+                        data-nom="{{ c.matiere.nom }}"
+                        data-jour="{{ c.jour or '' }}"
+                        data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
+                        title="حذف">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
 
 <!-- Navbar -->
 <nav class="navbar">
@@ -150,6 +225,9 @@
         EduBulletin
     </a>
     <div class="nav-links">
+        <a href="{{ url_for('matiere.catalogue_matieres_ar') }}" class="btn-nav">
+            <i class="bi bi-journal-bookmark"></i> كتالوج المواد
+        </a>
         <a href="{{ url_for('main.voir_classe_ar', classe_id=classe.id) }}" class="btn-nav">
             <i class="bi bi-arrow-right"></i> العودة إلى القسم
         </a>
@@ -164,8 +242,8 @@
     <!-- Flash -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}{% for category, msg in messages %}
-        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' }}">
-            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' }}"></i>
+        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' if category=='success' else 'warning' }}">
+            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' if category=='success' else 'exclamation-triangle' }}"></i>
             {{ msg }}
             <button class="flash-close" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
         </div>
@@ -176,13 +254,19 @@
     <div class="hero">
         <div class="hero-inner">
             <div>
-                <div class="hero-label"><i class="bi bi-journal-text"></i> إدارة المواد</div>
-                <h1>{{ classe.nom }}<br><span>مواد القسم</span></h1>
+                <div class="hero-label"><i class="bi bi-calendar3"></i> الجدول الزمني</div>
+                <h1>{{ classe.nom }}<br><span>مواد وحصص القسم</span></h1>
                 <p class="hero-sub">السنة الدراسية: {{ classe.annee_scolaire }}</p>
             </div>
-            <div class="hero-badge">
-                <div class="hero-badge-num">{{ matieres|length }}</div>
-                <div class="hero-badge-label">مادة مسجلة</div>
+            <div class="hero-badges">
+                <div class="hero-badge">
+                    <div class="hero-badge-num">{{ creneaux | map(attribute='matiere_id') | unique | list | length }}</div>
+                    <div class="hero-badge-label">مادة</div>
+                </div>
+                <div class="hero-badge">
+                    <div class="hero-badge-num">{{ creneaux | length }}</div>
+                    <div class="hero-badge-label">حصة</div>
+                </div>
             </div>
         </div>
     </div>
@@ -192,40 +276,66 @@
         <div class="form-card-header">
             <div class="form-card-header-left">
                 <div class="form-card-icon"><i class="bi bi-plus-circle-fill"></i></div>
-                <div class="form-card-title" id="formTitle">إضافة مادة جديدة</div>
+                <div>
+                    <div class="form-card-title" id="formTitle">إضافة حصة</div>
+                    <div class="form-card-sub">اختر مادة من الكتالوج، ثم الأستاذ والتوقيت</div>
+                </div>
             </div>
         </div>
         <div class="form-card-body">
             <form method="POST" id="matiereForm">
                 <input type="hidden" name="action" value="add" id="formAction">
-                <input type="hidden" name="matiere_id" id="matiereId">
+                <input type="hidden" name="creneau_id" id="creneauId">
+                <input type="hidden" name="professeur" id="professeurFinal">
+
                 <div class="form-grid">
+                    <!-- Matière (كتالوج المدرسة) -->
                     <div class="field">
-                        <label>اسم المادة <span style="color:var(--rust)">*</span></label>
-                        <input type="text" name="nom" id="nom" placeholder="مثال: الرياضيات، العلوم" required>
-                    </div>
-                    <div class="field">
-                        <label>الأستاذ</label>
-                        <input type="hidden" name="professeur" id="professeurFinal">
-                        {% if professeurs %}
-                        <select id="profSelect" onchange="handleProfChange(this)">
-                            <option value="">— اختر أستاذاً —</option>
-                            {% for prof in professeurs %}
-                            <option value="{{ prof.nom_complet }}">{{ prof.prenom }} {{ prof.nom }}</option>
-                            {% endfor %}
-                            <option value="__libre__">✏️ آخر (إدخال حر)</option>
-                        </select>
-                        <div id="profLibreWrap" style="display:none;margin-top:8px;">
-                            <input type="text" id="profLibreInput" placeholder="اسم الأستاذ..." style="border-style:dashed;">
+                        <label>المادة <span style="color:var(--rust)">*</span></label>
+                        <div class="select-wrap">
+                            <select name="matiere_id" id="matiereSelect" required>
+                                <option value="">— اختر مادة —</option>
+                                {% for mat in catalogue %}
+                                <option value="{{ mat.id }}">{{ mat.nom }}</option>
+                                {% endfor %}
+                            </select>
+                            <i class="bi bi-chevron-down select-icon"></i>
                         </div>
-                        {% else %}
-                        <input type="text" id="profLibreDirect" placeholder="اسم الأستاذ">
-                        <div style="margin-top:6px;font-size:11px;color:#7a5c10;background:rgba(201,168,76,0.08);border:1px solid rgba(201,168,76,0.2);border-radius:10px;padding:7px 10px;">
-                            لا يوجد أساتذة مسجلون.
-                            <a href="{{ url_for('professeurs.gerer_professeurs') }}" style="color:var(--gold);font-weight:700;text-decoration:none;">أضف أساتذة ←</a>
+                        {% if not catalogue %}
+                        <div class="notice">
+                            لا توجد مواد في الكتالوج.
+                            <a href="{{ url_for('matiere.catalogue_matieres_ar') }}">أنشئ مواد ←</a>
                         </div>
                         {% endif %}
                     </div>
+
+                    <!-- Professeur -->
+                    <div class="field">
+                        <label>الأستاذ</label>
+                        {% if professeurs %}
+                        <div class="select-wrap">
+                            <select id="profSelect" onchange="handleProfChange(this)">
+                                <option value="">— اختر أستاذاً —</option>
+                                {% for prof in professeurs %}
+                                <option value="{{ prof.nom_complet }}">{{ prof.prenom }} {{ prof.nom }}</option>
+                                {% endfor %}
+                                <option value="__libre__">✏️ آخر (إدخال حر)</option>
+                            </select>
+                            <i class="bi bi-chevron-down select-icon"></i>
+                        </div>
+                        <div id="profLibreWrap" style="display:none;margin-top:8px;">
+                            <input type="text" id="profLibreInput" class="libre-input" placeholder="اسم الأستاذ..." maxlength="100">
+                        </div>
+                        {% else %}
+                        <input type="text" id="profLibreDirect" class="libre-input" placeholder="اسم الأستاذ" maxlength="100">
+                        <div class="notice">
+                            لا يوجد أساتذة مسجلون.
+                            <a href="{{ url_for('professeurs.gerer_professeurs') }}">أضف أساتذة ←</a>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Jour (facultatif) -->
                     <div class="field">
                         <label>يوم الدرس</label>
                         <select name="jour" id="jour">
@@ -238,106 +348,117 @@
                             <option value="السبت">السبت</option>
                         </select>
                     </div>
+
+                    <!-- Heure (facultatif) -->
                     <div class="field">
                         <label>الساعة</label>
                         <input type="time" name="heure" id="heure">
                     </div>
+
+                    <!-- Durée -->
+                    <div class="field">
+                        <label>المدة</label>
+                        <select name="duree" id="duree">
+                            <option value="1">ساعة</option>
+                            <option value="1.5">ساعة ونصف</option>
+                            <option value="2">ساعتان</option>
+                            <option value="2.5">ساعتان ونصف</option>
+                            <option value="3">3 ساعات</option>
+                        </select>
+                    </div>
+
                     <div class="form-btns">
                         <button type="submit" class="btn-save">
                             <i class="bi bi-check-lg"></i> حفظ
                         </button>
-                        <button type="button" class="btn-reset" id="btnReset" onclick="resetForm()" title="إلغاء التعديل" style="display:none;">
+                        <button type="button" class="btn-reset" id="btnReset" onclick="resetForm()" title="إلغاء التعديل">
                             <i class="bi bi-x-lg"></i>
                         </button>
                     </div>
+                </div>
+
+                <div class="form-hint">
+                    <i class="bi bi-info-circle" style="color:var(--gold);"></i>
+                    يمكن ترك اليوم والساعة فارغين لإضافة المادة إلى القسم فقط (دون توقيت).
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- List header -->
+    <!-- En-tête de liste -->
     <div class="section-header">
         <div class="section-title">
-            <i class="bi bi-journal-text" style="color:var(--gold);"></i>
-            مواد القسم
-            <span class="section-count">{{ matieres|length }}</span>
+            <i class="bi bi-calendar3" style="color:var(--gold);"></i>
+            الجدول الزمني
+            <span class="section-count">{{ creneaux | length }}</span>
         </div>
-        {% if matieres %}
+        {% if creneaux %}
         <button class="btn-pdf" id="exportPdf">
             <i class="bi bi-file-pdf"></i> تصدير PDF
         </button>
         {% endif %}
     </div>
 
-    {% if matieres %}
-    <div class="matieres-grid">
-        {% for m in matieres %}
-        <div class="matiere-card" style="animation-delay:{{ loop.index0 * 0.06 }}s">
-            <div class="matiere-card-top">
-                <div class="matiere-nom">{{ m.nom }}</div>
-                <div class="matiere-prof">
-                    <i class="bi bi-person-fill"></i>
-                    {{ m.professeur or 'الأستاذ غير معين' }}
+    {% if creneaux %}
+    <div class="days-grid">
+        {% set jours = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"] %}
+        {% for jour in jours %}
+            {% set cj = creneaux | selectattr('jour', 'equalto', jour) | list %}
+            <div class="day-card">
+                <div class="day-header">
+                    <span class="day-name">{{ jour }}</span>
+                    <span class="day-count">{{ cj | length }} حصة</span>
                 </div>
-            </div>
-            <div class="matiere-card-schedule">
-                {% if m.jour and m.heure %}
-                    <span class="schedule-badge">
-                        <i class="bi bi-calendar3"></i>
-                        {{ m.jour }} — {{ m.heure.strftime('%H:%M') }}
-                    </span>
+                {% if cj %}
+                <div class="creneau-list">
+                    {% for c in cj %}{{ ligne(c) }}{% endfor %}
+                </div>
                 {% else %}
-                    <span class="schedule-none">
-                        <i class="bi bi-clock"></i> لا يوجد توقيت محدد
-                    </span>
+                <div class="day-empty">لا توجد حصص في هذا اليوم</div>
                 {% endif %}
             </div>
-            <div class="matiere-card-footer">
-                <button class="icon-btn edit btn-modifier"
-                        data-id="{{ m.id }}"
-                        data-nom="{{ m.nom }}"
-                        data-professeur="{{ m.professeur or '' }}"
-                        data-jour="{{ m.jour or '' }}"
-                        data-heure="{{ m.heure.strftime('%H:%M') if m.heure else '' }}"
-                        title="تعديل">
-                    <i class="bi bi-pencil"></i>
-                </button>
-                <button class="icon-btn del btn-supprimer"
-                        data-id="{{ m.id }}"
-                        data-nom="{{ m.nom }}"
-                        title="حذف">
-                    <i class="bi bi-trash"></i>
-                </button>
-            </div>
-        </div>
         {% endfor %}
     </div>
 
+    {# Matières ajoutées au القسم sans jour ni heure #}
+    {% set sans_horaire = creneaux | rejectattr('jour') | list %}
+    {% if sans_horaire %}
+    <div class="unscheduled">
+        <div class="day-header">
+            <span class="day-name"><i class="bi bi-clock"></i> مواد بدون توقيت</span>
+            <span class="day-count">{{ sans_horaire | length }}</span>
+        </div>
+        <div class="creneau-list">
+            {% for c in sans_horaire %}{{ ligne(c) }}{% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon"><i class="bi bi-journal-text"></i></div>
-        <h3>لا توجد مواد بعد</h3>
-        <p>أضف مواد القسم عبر النموذج أعلاه.</p>
+        <div class="empty-icon"><i class="bi bi-calendar3"></i></div>
+        <h3>لا توجد حصص بعد</h3>
+        <p>أضف مواد القسم وحصصها عبر النموذج أعلاه.</p>
     </div>
     {% endif %}
 
 </div>
 
-<!-- Modal حذف -->
+<!-- Modal حذف الحصة -->
 <div class="modal-overlay" id="deleteModal">
     <div class="modal-box">
-        <h3 class="modal-title">حذف المادة</h3>
-        <p class="modal-sub">هذا الإجراء لا يمكن التراجع عنه</p>
+        <h3 class="modal-title">حذف الحصة</h3>
+        <p class="modal-sub">ستتم إزالة هذه الحصة من جدول القسم</p>
         <div class="delete-info">
             <div class="delete-name" id="deleteNomDisplay"></div>
             <div class="delete-warn">
-                <i class="bi bi-exclamation-triangle" style="color:var(--rust);"></i>
-                سيتم حذف جميع النقاط المرتبطة بهذه المادة.
+                <i class="bi bi-shield-check" style="color:var(--success-color);margin-top:2px;"></i>
+                <span>تُحذف الحصة فقط. المادة ونقاطها تبقى محفوظة.</span>
             </div>
         </div>
         <form method="POST">
             <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="matiere_id" id="deleteMatiereId">
+            <input type="hidden" name="creneau_id" id="deleteCreneauId">
             <div class="modal-footer-btns">
                 <button type="button" class="btn-cancel" onclick="closeModal('deleteModal')">إلغاء</button>
                 <button type="submit" class="btn-confirm red"><i class="bi bi-trash"></i> حذف</button>
@@ -347,9 +468,10 @@
 </div>
 
 <script>
+    // ── Choix du professeur ──
     function handleProfChange(sel) {
         const w = document.getElementById('profLibreWrap'), i = document.getElementById('profLibreInput');
-        if (sel.value === '__libre__') { w.style.display = 'block'; i.focus(); }
+        if (sel.value === '__libre__') { w.style.display = 'block'; i.value = ''; i.focus(); }
         else { w.style.display = 'none'; i.value = ''; }
     }
     function preparerSoumission() {
@@ -358,13 +480,15 @@
         if (s) f.value = (s.value === '__libre__') ? (l ? l.value.trim() : '') : (s.value || '');
         else if (d) f.value = d.value.trim();
     }
+    document.getElementById('matiereForm').addEventListener('submit', preparerSoumission);
+
     function setProfEdit(nom) {
         const s = document.getElementById('profSelect'), f = document.getElementById('professeurFinal');
         f.value = nom || '';
         if (s) {
             const w = document.getElementById('profLibreWrap'), l = document.getElementById('profLibreInput');
             let found = false;
-            for (const o of s.options) { if (o.value === nom && nom) { s.value = nom; found = true; break; } }
+            for (const o of s.options) { if (nom && o.value === nom) { s.value = nom; found = true; break; } }
             if (!nom) { s.value = ''; w.style.display = 'none'; l.value = ''; }
             else if (!found) { s.value = '__libre__'; w.style.display = 'block'; l.value = nom; }
             else { w.style.display = 'none'; l.value = ''; }
@@ -372,68 +496,77 @@
             const d = document.getElementById('profLibreDirect'); if (d) d.value = nom || '';
         }
     }
-    document.getElementById('matiereForm').addEventListener('submit', preparerSoumission);
+
+    // ── Fenêtres modales ──
     function openModal(id)  { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-    document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('open'); }));
-    document.addEventListener('keydown', e => { if(e.key==='Escape') document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open')); });
+    document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); }));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); });
 
+    // ── Modifier une حصة ──
     document.querySelectorAll('.btn-modifier').forEach(btn => {
-        btn.addEventListener('click', function() {
-            document.getElementById('formTitle').textContent = 'تعديل المادة';
+        btn.addEventListener('click', function () {
+            document.getElementById('formTitle').textContent = 'تعديل الحصة';
             document.getElementById('formAction').value = 'edit';
-            document.getElementById('matiereId').value = this.dataset.id;
-            document.getElementById('nom').value = this.dataset.nom;
-            setProfEdit(this.dataset.professeur);
+            document.getElementById('creneauId').value = this.dataset.id;
+            document.getElementById('matiereSelect').value = this.dataset.matiereId;
             document.getElementById('jour').value = this.dataset.jour;
             document.getElementById('heure').value = this.dataset.heure;
-            document.getElementById('btnReset').style.display = 'flex';
-            document.getElementById('nom').focus();
-            document.getElementById('matiereForm').scrollIntoView({ behavior:'smooth' });
+            document.getElementById('duree').value = this.dataset.duree;
+            setProfEdit(this.dataset.professeur || '');
+            document.getElementById('btnReset').classList.add('visible');
+            document.getElementById('matiereSelect').focus();
+            document.getElementById('matiereForm').scrollIntoView({ behavior: 'smooth' });
         });
     });
 
     function resetForm() {
-        setProfEdit('');
-        document.getElementById('formTitle').textContent = 'إضافة مادة جديدة';
-        document.getElementById('formAction').value = 'add';
-        document.getElementById('matiereId').value = '';
         document.getElementById('matiereForm').reset();
-        document.getElementById('btnReset').style.display = 'none';
+        document.getElementById('formTitle').textContent = 'إضافة حصة';
+        document.getElementById('formAction').value = 'add';
+        document.getElementById('creneauId').value = '';
+        setProfEdit('');
+        document.getElementById('btnReset').classList.remove('visible');
     }
 
+    // ── Supprimer une حصة ──
     document.querySelectorAll('.btn-supprimer').forEach(btn => {
-        btn.addEventListener('click', function() {
-            document.getElementById('deleteNomDisplay').textContent = this.dataset.nom;
-            document.getElementById('deleteMatiereId').value = this.dataset.id;
+        btn.addEventListener('click', function () {
+            const detail = [this.dataset.jour, this.dataset.heure].filter(Boolean).join(' — ');
+            document.getElementById('deleteNomDisplay').textContent = this.dataset.nom + (detail ? ' — ' + detail : '');
+            document.getElementById('deleteCreneauId').value = this.dataset.id;
             openModal('deleteModal');
         });
     });
 
-    // Export PDF
-    document.getElementById('exportPdf')?.addEventListener('click', function() {
-        const className = "{{ classe.nom }}";
-        const annee = "{{ classe.annee_scolaire }}";
-        let rows = '';
-        document.querySelectorAll('.matiere-card').forEach((card, i) => {
-            const nom  = card.querySelector('.matiere-nom').textContent.trim();
-            const prof = card.querySelector('.matiere-prof').textContent.trim();
-            const sched= card.querySelector('.schedule-badge, .schedule-none').textContent.trim();
-            rows += `<tr style="background:${i%2===0?'#f9f8f6':'white'}">
-                <td>${i+1}</td><td><strong>${nom}</strong></td><td>${prof}</td><td>${sched}</td>
+    // ── Export PDF ──
+    // Les valeurs sont échappées avant d'être écrites dans la fenêtre d'impression.
+    const esc = s => String(s).replace(/[&<>"']/g, c =>
+        ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    document.getElementById('exportPdf')?.addEventListener('click', function () {
+        const className = {{ classe.nom|tojson }};
+        const annee = {{ classe.annee_scolaire|tojson }};
+        let rows = '', i = 0;
+        document.querySelectorAll('.creneau-item').forEach(item => {
+            const d = item.dataset;
+            i++;
+            rows += `<tr style="background:${i % 2 === 0 ? '#f9f8f6' : 'white'}">
+                <td>${i}</td><td><strong>${esc(d.nom)}</strong></td><td>${esc(d.prof || '—')}</td>
+                <td>${esc(d.jour || '—')}</td><td>${esc(d.heure || '—')}</td><td>${d.heure ? esc(d.duree) + ' س' : '—'}</td>
             </tr>`;
         });
-        const win = window.open('','','width=900,height=700');
-        win.document.write(`<html dir="rtl"><head><title>مواد - ${className}</title>
+        const win = window.open('', '', 'width=900,height=700');
+        win.document.write(`<html dir="rtl"><head><title>${esc(className)}</title>
         <style>body{font-family:'Cairo','Tahoma',sans-serif;padding:30px;direction:rtl}
         h2,h3{color:#0d1117;text-align:center}
-        table{width:100%;border-collapse:collapse;margin:20px 0;border-radius:8px;overflow:hidden}
+        table{width:100%;border-collapse:collapse;margin:20px 0}
         th{background:#0d1117;color:#e8d5a3;padding:12px 16px;text-align:right;font-weight:700}
         td{padding:12px 16px;border-bottom:1px solid #eee}
         @media print{@page{margin:12mm}}</style></head>
         <body>
-        <h2>جدول المواد</h2><h3>${className} — ${annee}</h3>
-        <table><thead><tr><th>#</th><th>المادة</th><th>الأستاذ</th><th>التوقيت</th></tr></thead>
+        <h2>الجدول الزمني</h2><h3>${esc(className)} — ${esc(annee)}</h3>
+        <table><thead><tr><th>#</th><th>المادة</th><th>الأستاذ</th><th>اليوم</th><th>الساعة</th><th>المدة</th></tr></thead>
         <tbody>${rows}</tbody></table></body></html>`);
         win.document.close();
         win.focus();
@@ -442,4 +575,3 @@
 </script>
 </body>
 </html>
-
