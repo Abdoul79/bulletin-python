@@ -6,6 +6,8 @@
     <title>إدارة التلاميذ — {{ classe.nom }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <style>
         :root {
             --ink: #0d1117; --cream: #f5f0e8; --gold: #c9a84c;
@@ -18,7 +20,7 @@
         .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
         .bg-decor::before { content:''; position:absolute; top:-200px; left:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
         .bg-decor::after  { content:''; position:absolute; bottom:-150px; right:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
-        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+        .grid-dots { position:fixed; inset:0; z-index:0; pointer-events:none; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
 
         .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
         .nav-brand { display:flex; align-items:center; gap:10px; font-size:1.1rem; font-weight:800; color:var(--ink); text-decoration:none; }
@@ -33,6 +35,7 @@
         @keyframes slideDown { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
         .flash-success { background:rgba(39,174,96,0.08); border:1px solid rgba(39,174,96,0.2); color:var(--success-color); }
         .flash-error   { background:rgba(196,98,45,0.08); border:1px solid rgba(196,98,45,0.2); color:var(--rust); }
+        .flash-warning { background:rgba(201,168,76,0.1); border:1px solid rgba(201,168,76,0.3); color:#7a5c10; }
         .flash-close   { margin-right:auto; background:none; border:none; cursor:pointer; color:inherit; opacity:0.6; }
 
         .hero { background:var(--ink); border-radius:24px; padding:40px 48px; margin-bottom:32px; position:relative; overflow:hidden; animation:fadeUp 0.6s ease both; }
@@ -41,10 +44,10 @@
         .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:0.78rem; font-weight:700; margin-bottom:12px; }
         .hero h1 { font-size:1.9rem; font-weight:800; color:#e8edf2; line-height:1.3; margin-bottom:4px; }
         .hero h1 span { color:var(--gold-light); }
-        .hero-sub { color:#4a5568; font-size:0.88rem; }
+        .hero-sub { color:#8a95a5; font-size:0.88rem; }
         .hero-badge { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.2); border-radius:16px; padding:16px 24px; text-align:center; }
         .hero-badge-num { font-size:2rem; font-weight:800; color:var(--gold); line-height:1; }
-        .hero-badge-label { font-size:0.75rem; color:#4a5568; margin-top:4px; }
+        .hero-badge-label { font-size:0.75rem; color:#8a95a5; margin-top:4px; }
 
         .form-card { background:white; border:1px solid var(--border); border-radius:24px; margin-bottom:32px; overflow:hidden; animation:fadeUp 0.6s ease 0.1s both; }
         .form-card-header { background:var(--ink); padding:18px 28px; display:flex; align-items:center; gap:12px; }
@@ -112,9 +115,12 @@
         .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px; }
         .section-title { font-size:1.2rem; font-weight:800; color:var(--ink); display:flex; align-items:center; gap:10px; }
         .section-count { background:var(--ink); color:var(--gold); padding:3px 12px; border-radius:50px; font-size:0.72rem; font-weight:700; }
-        .section-actions { display:flex; gap:8px; }
+        .section-actions { display:flex; gap:8px; flex-wrap:wrap; }
         .btn-danger-outline { display:flex; align-items:center; gap:7px; padding:8px 16px; background:transparent; border:1.5px solid rgba(196,98,45,0.3); border-radius:50px; font-family:'Cairo',sans-serif; font-size:0.82rem; font-weight:600; color:var(--rust); cursor:pointer; transition:all 0.2s; }
         .btn-danger-outline:hover { background:rgba(196,98,45,0.06); border-color:var(--rust); }
+        .btn-green { display:flex; align-items:center; gap:7px; padding:8px 16px; background:rgba(39,174,96,0.06); border:1.5px solid rgba(39,174,96,0.3); border-radius:50px; font-family:'Cairo',sans-serif; font-size:0.82rem; font-weight:600; color:var(--success-color); cursor:pointer; transition:all 0.2s; }
+        .btn-green:hover { background:rgba(39,174,96,0.12); }
+        .btn-green:disabled { opacity:0.6; cursor:wait; }
 
         .search-wrap { position:relative; margin-bottom:20px; }
         .search-wrap i { position:absolute; right:16px; top:50%; transform:translateY(-50%); color:#c8d0da; pointer-events:none; }
@@ -141,7 +147,7 @@
         .badge-matricule { display:inline-flex; align-items:center; gap:5px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:#7a5c10; padding:4px 10px; border-radius:50px; font-size:0.75rem; font-weight:700; }
         .row-num { width:32px; height:32px; background:var(--mist); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:0.8rem; font-weight:700; color:var(--text-muted); }
         .action-btns { display:flex; gap:6px; }
-        .icon-btn { width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; transition:all 0.2s; font-size:0.8rem; }
+        .icon-btn { width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; transition:all 0.2s; font-size:0.8rem; text-decoration:none; }
         .icon-btn.edit:hover  { background:var(--ink); border-color:var(--ink); color:var(--cream); }
         .icon-btn.del:hover   { background:rgba(196,98,45,0.1); border-color:rgba(196,98,45,0.3); color:var(--rust); }
         .icon-btn.carte:hover { background:rgba(201,168,76,0.1); border-color:rgba(201,168,76,0.3); color:#7a5c10; }
@@ -216,8 +222,8 @@
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}{% for category, msg in messages %}
-        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' }}">
-            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' }}"></i>
+        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' if category=='success' else 'warning' }}">
+            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' if category=='success' else 'exclamation-triangle' }}"></i>
             {{ msg }}
             <button class="flash-close" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
         </div>
@@ -310,7 +316,7 @@
                     </div>
                     <div class="field">
                         <label>رقم التسجيل (ماتريكول)</label>
-                        <input type="text" name="matricule" id="matricule" placeholder="مثال: 1001">
+                        <input type="text" name="matricule" id="matricule" placeholder="مثال: 1001" value="{{ suggested_matricule }}">
                     </div>
                     <div style="display:flex;gap:8px;align-items:flex-end;">
                         <button type="submit" class="btn-save" id="btnSave">
@@ -344,7 +350,11 @@
         </div>
         {% if eleves %}
         <div class="section-actions">
-            <button class="btn-danger-outline btn-orange" onclick="openArchiveAll()">
+            <button type="button" class="btn-green" id="exportPdf"
+                    data-classe="{{ classe.nom }}" data-annee="{{ classe.annee_scolaire }}" data-total="{{ eleves|length }}">
+                <i class="bi bi-file-earmark-pdf"></i> تصدير PDF
+            </button>
+            <button type="button" class="btn-danger-outline btn-orange" onclick="openArchiveAll()">
                 <i class="bi bi-archive"></i> أرشفة الكل
             </button>
         </div>
@@ -395,7 +405,7 @@
                         </td>
                         <td class="searchable" style="font-weight:600;">{{ e.prenom }}</td>
                         <td class="searchable" style="font-weight:600;">{{ e.nom }}</td>
-                        <td class="searchable">{{ e.date_naissance.strftime('%d/%m/%Y') }}</td>
+                        <td class="searchable">{% if e.date_naissance %}{{ e.date_naissance.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
                         <td>
                             {% if e.sexe == 'M' %}
                             <span class="badge-male"><i class="bi bi-gender-male"></i> ذكر</span>
@@ -403,19 +413,19 @@
                             <span class="badge-female"><i class="bi bi-gender-female"></i> أنثى</span>
                             {% endif %}
                         </td>
-                        <td class="searchable">{{ e.tuteur or '<span class="text-dash">—</span>'|safe }}</td>
-                        <td class="searchable">{{ e.telephone_tuteur or '<span class="text-dash">—</span>'|safe }}</td>
+                        <td class="searchable">{% if e.tuteur %}{{ e.tuteur }}{% else %}<span class="text-dash">—</span>{% endif %}</td>
+                        <td class="searchable">{% if e.telephone_tuteur %}{{ e.telephone_tuteur }}{% else %}<span class="text-dash">—</span>{% endif %}</td>
                         <td>
                             <div class="action-btns">
                                 <a href="{{ url_for('analytics.carte_scolaire', eleve_id=e.id) }}" class="icon-btn carte" title="البطاقة المدرسية" target="_blank">
                                     <i class="bi bi-person-badge"></i>
                                 </a>
-                                <button class="icon-btn edit btn-modifier"
+                                <button type="button" class="icon-btn edit btn-modifier"
                                         data-id="{{ e.id }}"
                                         data-prenom="{{ e.prenom }}"
                                         data-nom="{{ e.nom }}"
-                                        data-date="{{ e.date_naissance.strftime('%Y-%m-%d') }}"
-                                        data-sexe="{{ e.sexe }}"
+                                        data-date="{{ e.date_naissance.strftime('%Y-%m-%d') if e.date_naissance else '' }}"
+                                        data-sexe="{{ e.sexe or '' }}"
                                         data-tuteur="{{ e.tuteur or '' }}"
                                         data-tel="{{ e.telephone_tuteur or '' }}"
                                         data-matricule="{{ e.matricule or '' }}"
@@ -423,7 +433,7 @@
                                         title="تعديل">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="icon-btn archive btn-archiver"
+                                <button type="button" class="icon-btn archive btn-archiver"
                                         data-id="{{ e.id }}"
                                         data-nom="{{ e.prenom }} {{ e.nom }}"
                                         title="أرشفة">
@@ -504,6 +514,8 @@
 </div>
 
 <script>
+    const SUGGESTED = {{ (suggested_matricule or '')|tojson }};
+
     function openModal(id)  { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
     document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('open'); }));
@@ -567,6 +579,7 @@
         document.getElementById('formAction').value = 'add';
         document.getElementById('eleveId').value = '';
         document.getElementById('eleveForm').reset();
+        document.getElementById('matricule').value = SUGGESTED;
         document.getElementById('btnReset').style.display = 'none';
         setPhotoFromUrl('');
         photoInput.value = '';
@@ -617,6 +630,85 @@
             if(show) count++;
         });
         document.getElementById('noResultMsg').style.display = (q && count===0) ? 'block' : 'none';
+    });
+
+    // ── Export PDF : liste des élèves ─────────────────────
+    // Le tableau est dessiné hors écran en RTL puis converti en image (html2canvas),
+    // ce qui conserve la forme correcte des lettres arabes. Le contenu est construit avec
+    // textContent (jamais innerHTML) : un nom contenant du HTML ne peut pas s'exécuter.
+    document.getElementById('exportPdf')?.addEventListener('click', async function () {
+        const btn = this;
+        const cn = btn.dataset.classe, an = btn.dataset.annee, nb = btn.dataset.total;
+
+        if (!window.jspdf || !window.html2canvas) {
+            alert('تعذر تحميل أدوات التصدير. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.');
+            return;
+        }
+        btn.disabled = true;
+
+        const mk = (tag, text, css) => {
+            const el = document.createElement(tag);
+            if (text !== undefined) el.textContent = text;
+            if (css) el.style.cssText = css;
+            return el;
+        };
+
+        const wrap = mk('div', undefined,
+            "position:absolute;left:-9999px;top:0;width:1100px;padding:24px;background:#fff;" +
+            "color:#0d1117;direction:rtl;font-family:'Cairo','Tahoma',sans-serif;");
+        wrap.setAttribute('dir', 'rtl');
+
+        const head = mk('div', undefined, 'text-align:center;margin-bottom:18px;');
+        head.appendChild(mk('h2', 'قائمة التلاميذ', 'margin:0 0 6px;color:#0d1117;font-size:26px;'));
+        head.appendChild(mk('h3', cn, 'margin:0 0 6px;color:#c9a84c;font-size:20px;'));
+        head.appendChild(mk('p', 'السنة الدراسية: ' + an + ' • ' + nb + ' تلميذ', 'margin:0;color:#6b7685;font-size:14px;'));
+        wrap.appendChild(head);
+
+        const tbl = mk('table', undefined, 'width:100%;border-collapse:collapse;font-size:14px;');
+        const hr = mk('tr', undefined, 'background:#0d1117;color:#e8d5a3;');
+        ['#', 'الماتريكول', 'الاسم', 'العائلة', 'تاريخ الازدياد', 'الجنس', 'الأب / الولي', 'الهاتف']
+            .forEach(h => hr.appendChild(mk('th', h, 'padding:10px 8px;text-align:right;font-weight:700;')));
+        const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
+
+        const tb = mk('tbody');
+        document.querySelectorAll('#elevesTable tbody tr').forEach((tr, i) => {
+            const td = tr.querySelectorAll('td');
+            const row = mk('tr', undefined, 'background:' + (i % 2 === 0 ? '#f9f7f3' : '#ffffff') + ';');
+            const vals = [i + 1].concat([2, 3, 4, 5, 6, 7, 8].map(k => ((td[k] && td[k].textContent) || '').trim() || '—'));
+            vals.forEach(v => row.appendChild(mk('td', String(v), 'padding:9px 8px;border-bottom:1px solid #eee;text-align:right;')));
+            tb.appendChild(row);
+        });
+        tbl.appendChild(tb);
+        wrap.appendChild(tbl);
+        document.body.appendChild(wrap);
+
+        try {
+            if (document.fonts && document.fonts.ready) await document.fonts.ready;   // police Cairo chargée
+            const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+            const img = canvas.toDataURL('image/png');
+
+            const pdf = new jspdf.jsPDF('l', 'mm', 'a4');                               // paysage : 8 colonnes
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const imgH = canvas.height * pageW / canvas.width;
+
+            let left = imgH, pos = 0;
+            pdf.addImage(img, 'PNG', 0, pos, pageW, imgH);
+            left -= pageH;
+            while (left > 0) {
+                pos = left - imgH;
+                pdf.addPage();
+                pdf.addImage(img, 'PNG', 0, pos, pageW, imgH);
+                left -= pageH;
+            }
+            pdf.save('تلاميذ_' + cn.replace(/[\\/:*?"<>|\s]+/g, '_') + '.pdf');
+        } catch (err) {
+            console.error(err);
+            alert('حدث خطأ أثناء إنشاء ملف PDF.');
+        } finally {
+            document.body.removeChild(wrap);
+            btn.disabled = false;
+        }
     });
 </script>
 </body>
