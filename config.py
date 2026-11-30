@@ -4,12 +4,6 @@ from dotenv import load_dotenv
 load_dotenv()  # charge le fichier .env
 
 
-import os
-from dotenv import load_dotenv
-
-load_dotenv()  # charge le fichier .env
-
-
 class Config:
     # ── Clé secrète Flask ──────────────────────────────
     # AUCUNE valeur par défaut : une clé connue permettrait de fabriquer de fausses
@@ -33,4 +27,4 @@ class Config:
 
     # ── Upload fichiers ────────────────────────────────
     UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'img')
-    MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # 5 Mo max (logos uniquement)
+    MAX_CONTENT_LENGTH = 8 * 1024 * 1024  # 8 Mo max (photos de 5 Mo + formulaire)

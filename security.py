@@ -97,6 +97,15 @@ def is_production():
 #  Les templates actuels utilisent des scripts / handlers inline : 'unsafe-inline'
 #  est donc nécessaire pour l'instant. Tout le reste est verrouillé.
 # ─────────────────────────────────────────────
+def _supabase_origin():
+    """Origine du stockage Supabase (photos des élèves), lue dans SUPABASE_URL."""
+    from urllib.parse import urlparse
+    p = urlparse(os.environ.get('SUPABASE_URL', '').strip())
+    if p.scheme in ('http', 'https') and p.netloc:
+        return f'{p.scheme}://{p.netloc}'
+    return ''
+
+
 def _build_csp(prod):
     cdn = "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com"
     directives = [
@@ -104,7 +113,11 @@ def _build_csp(prod):
         f"script-src 'self' 'unsafe-inline' {cdn}",
         f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com {cdn}",
         f"font-src 'self' data: https://fonts.gstatic.com {cdn}",
-        "img-src 'self' data: blob:",
+        "img-src " + " ".join(filter(None, [
+            "'self'", "data:", "blob:",
+            _supabase_origin(),            # photos stockées sur Supabase Storage
+            "https://*.supabase.co",
+        ])),
         "connect-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
@@ -287,7 +300,7 @@ def init_security(app, public_endpoints=()):
         WTF_CSRF_TIME_LIMIT=60 * 60 * 8,
         WTF_CSRF_SSL_STRICT=prod,
         # Uploads / requêtes
-        MAX_CONTENT_LENGTH=5 * 1024 * 1024,
+        MAX_CONTENT_LENGTH=8 * 1024 * 1024,
         JSON_SORT_KEYS=False,
     )
 
