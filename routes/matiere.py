@@ -14,6 +14,7 @@ from models import (db, Classe, Matiere, Creneau, Note, Ecole,
                     Professeur, ProfesseurAffectation)
 from utils import login_required
 from datetime import datetime, timedelta, date
+import re
 
 matiere_bp = Blueprint('matiere', __name__, url_prefix='/ecole')
 
@@ -27,6 +28,7 @@ MSG = {
         'horaire_requis':  "La matière, le jour et l'heure sont obligatoires.",
         'heure_invalide':  "Format d'heure invalide. Utilisez HH:MM.",
         'conflit':         "Conflit d'horaire : la matière « {autre} » occupe déjà ce créneau le {jour} à {heure}.",
+        'conflit_prof':    "Conflit de professeur : {prof} enseigne déjà « {matiere} » en classe « {classe} » le {jour} de {debut} à {fin}. Un professeur ne peut pas être dans deux classes en même temps.",
         'deja_affectee':   "La matière « {nom} » est déjà dans cette classe (sans horaire).",
         'existe':          "La matière « {nom} » existe déjà.",
         'ajoutee':         "Matière « {nom} » ajoutée.",
@@ -44,6 +46,7 @@ MSG = {
         'horaire_requis':  "المادة واليوم والساعة إلزامية.",
         'heure_invalide':  "صيغة الساعة غير صحيحة. استخدم HH:MM",
         'conflit':         "تعارض في الجدول: المادة '{autre}' تشغل هذا الوقت يوم {jour} الساعة {heure}.",
+        'conflit_prof':    "تعارض في توقيت الأستاذ: الأستاذ {prof} يدرّس مادة '{matiere}' في القسم '{classe}' يوم {jour} من {debut} إلى {fin}. لا يمكن للأستاذ أن يكون في قسمين في الوقت نفسه.",
         'deja_affectee':   "المادة '{nom}' مضافة مسبقاً لهذا القسم (بدون توقيت).",
         'existe':          "المادة '{nom}' موجودة مسبقاً.",
         'ajoutee':         "تمت إضافة المادة '{nom}' بنجاح.",
@@ -85,6 +88,45 @@ def check_horaire_conflict(classe_id, jour, heure_obj, duree, exclude_id=None):
         if new_start < ex_end and new_end > ex_start:     # plages qui se croisent
             return True, c
     return False, None
+
+
+def _nom_normalise(texte):
+    """'  Jean   DUPONT ' -> 'jean dupont' (comparaison insensible à la casse et aux espaces)"""
+    return re.sub(r'\s+', ' ', (texte or '').strip()).casefold()
+
+
+def check_prof_conflict(ecole_id, professeur, jour, heure_obj, duree, exclude_id=None):
+    """
+    Cherche, dans TOUTES les classes de l'école, un créneau où le même professeur
+    enseigne déjà sur cette plage horaire.
+    Retourne TOUJOURS un tuple : (True, creneau, classe) ou (False, None, None).
+    Sans professeur, sans jour ou sans heure : pas de contrôle possible.
+    """
+    nom = _nom_normalise(professeur)
+    if not nom or not jour or not heure_obj:
+        return False, None, None
+
+    query = (db.session.query(Creneau, Classe)
+             .join(Classe, Classe.id == Creneau.classe_id)
+             .filter(Classe.ecole_id == ecole_id,
+                     Creneau.jour == jour,
+                     Creneau.heure.isnot(None),
+                     Creneau.professeur.isnot(None)))
+    if exclude_id:
+        query = query.filter(Creneau.id != int(exclude_id))
+
+    base      = date.today()
+    new_start = datetime.combine(base, heure_obj)
+    new_end   = new_start + timedelta(hours=duree)
+
+    for c, classe in query.all():
+        if _nom_normalise(c.professeur) != nom:
+            continue
+        ex_start = datetime.combine(base, c.heure)
+        ex_end   = ex_start + timedelta(hours=c.duree or 1)
+        if new_start < ex_end and new_end > ex_start:     # plages qui se croisent
+            return True, c, classe
+    return False, None, None
 
 
 def parse_heure(heure_str):
@@ -192,7 +234,22 @@ def _post_creneaux(classe_id, lang):
                 flash(m['conflit'].format(
                     autre=autre.matiere.nom, jour=jour,
                     heure=autre.heure.strftime('%H:%M') if autre.heure else ''
-                ), 'warning')
+                ), 'conflit')
+                return retour()
+
+            # Un professeur ne peut pas être dans deux classes à la même heure
+            conflit_p, creneau_p, classe_p = check_prof_conflict(
+                ecole_id, professeur, jour, heure_obj, duree,
+                exclude_id=creneau.id if creneau else None
+            )
+            if conflit_p:
+                debut = creneau_p.heure
+                fin   = (datetime.combine(date.today(), debut)
+                         + timedelta(hours=creneau_p.duree or 1)).time()
+                flash(m['conflit_prof'].format(
+                    prof=professeur, matiere=creneau_p.matiere.nom, classe=classe_p.nom,
+                    jour=jour, debut=debut.strftime('%H:%M'), fin=fin.strftime('%H:%M')
+                ), 'conflit')
                 return retour()
 
             if action == 'add':

@@ -242,11 +242,15 @@
     <!-- Flash -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}{% for category, msg in messages %}
-        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' if category=='success' else 'warning' }}">
-            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' if category=='success' else 'exclamation-triangle' }}"></i>
+        <div class="flash-msg flash-{{ 'error' if category in ('error', 'conflit') else 'success' if category=='success' else 'warning' }}">
+            <i class="bi bi-{{ 'exclamation-circle' if category in ('error', 'conflit') else 'check-circle' if category=='success' else 'exclamation-triangle' }}"></i>
             {{ msg }}
             <button class="flash-close" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
         </div>
+        {# Conflit d'horaire / de professeur : fenêtre d'alerte en plus du bandeau #}
+        {% if category == 'conflit' %}
+        <script>window.addEventListener('load', function () { alert({{ msg|tojson }}); });</script>
+        {% endif %}
         {% endfor %}{% endif %}
     {% endwith %}
 
