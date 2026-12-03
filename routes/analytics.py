@@ -20,10 +20,15 @@ from sqlalchemy import func
 from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Note
 from utils import login_required      # redirige vers auth.login si non connecté
 
+
+from flask import send_file
+from certificat_pdf import generer_certificats
+
+
 analytics_bp = Blueprint('analytics', __name__)
 
 TRIMS = ('T1', 'T2', 'T3')
-
+_TYPE_PAR_MENTION = {'Très bien': 'excellence', 'Bien': 'honneur'}
 
 # ══════════════════════════════════════════════════════════════
 #  OUTILS
@@ -170,9 +175,12 @@ def dashboard_analytics():
         mat_faible = mat_stats[0] if mat_stats else None
         mat_forte  = mat_stats[-1] if mat_stats else None
 
-        # Top 3 élèves
-        top3 = [{'eleve': e, 'moyenne': moy}
-                for e, moy in sorted(avec_notes, key=lambda x: x[1], reverse=True)[:3]]
+                # Distinctions par mention (même règle que les bulletins : _mention)
+        classes_triees = sorted(avec_notes, key=lambda x: x[1], reverse=True)
+        excellence = [{'eleve': e, 'moyenne': moy} for e, moy in classes_triees
+                      if _mention(moy) == 'Très bien']
+        honneur    = [{'eleve': e, 'moyenne': moy} for e, moy in classes_triees
+                      if _mention(moy) == 'Bien']
 
         stats_classes.append({
             'classe': classe,
@@ -184,7 +192,8 @@ def dashboard_analytics():
             'eleves_reussis': eleves_reussis,
             'mat_faible': mat_faible,
             'mat_forte': mat_forte,
-            'top3': top3,
+            'excellence': excellence,
+            'honneur': honneur,
             'mat_stats': mat_stats,
         })
 
@@ -382,3 +391,65 @@ def rapport_annuel():
         taux_global=taux_global,
         moy_generale=moy_generale,
     )
+
+def _laureats(classe_id):
+    """Élèves de la classe distingués, du meilleur au moins bon (excellence d'abord)."""
+    data = _charger_stats([classe_id])
+    laureats = []
+    for e in data['eleves'].get(classe_id, []):
+        trims = data['moy_eleve'].get(e.id)
+        if not trims:
+            continue
+        moy = _moy_annuelle(trims)
+        mention = _mention(moy)
+        if mention in _TYPE_PAR_MENTION:
+            laureats.append({
+                'eleve_id': e.id,
+                'nom': f"{e.prenom} {e.nom}",
+                'moyenne': moy,
+                'mention': mention,
+                'type': _TYPE_PAR_MENTION[mention],
+            })
+    laureats.sort(key=lambda x: (x['type'] != 'excellence', -x['moyenne']))
+    return laureats
+
+
+def _classe_autorisee(classe_id):
+    ecole = get_ecole()
+    classe = Classe.query.get_or_404(classe_id)
+    if classe.ecole_id != ecole.id:
+        abort(403)
+    return ecole, classe
+
+
+def _envoyer_pdf(buf, nom_fichier):
+    # as_attachment=False : le PDF s'ouvre dans le navigateur (Ctrl+P pour imprimer)
+    return send_file(buf, mimetype='application/pdf',
+                     download_name=nom_fichier, as_attachment=False)
+
+
+@analytics_bp.route('/certificats/classe/<int:classe_id>')
+@login_required
+def certificats_classe(classe_id):
+    """Tous les certificats de la classe en un seul PDF (une page par élève)."""
+    ecole, classe = _classe_autorisee(classe_id)
+    laureats = _laureats(classe.id)
+    if not laureats:
+        abort(404)
+    return _envoyer_pdf(generer_certificats(ecole, classe, laureats),
+                        f"certificats_{classe.nom}.pdf")
+
+
+@analytics_bp.route('/certificat/<int:eleve_id>')
+@login_required
+def certificat_eleve(eleve_id):
+    """Certificat d'un seul élève (404 s'il n'a pas droit à un certificat)."""
+    eleve = Eleve.query.get_or_404(eleve_id)
+    if eleve.archive:
+        abort(404)
+    ecole, classe = _classe_autorisee(eleve.classe_id)
+    laureat = next((l for l in _laureats(classe.id) if l['eleve_id'] == eleve.id), None)
+    if not laureat:
+        abort(404)
+    return _envoyer_pdf(generer_certificats(ecole, classe, [laureat]),
+                        f"certificat_{eleve.nom}_{eleve.prenom}.pdf")

@@ -84,12 +84,22 @@
         .top3-title { font-size:.78rem; font-weight:700; margin-bottom:8px; display:flex; align-items:center; gap:6px; }
         .top-item { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--mist); font-size:.85rem; }
         .rank { width:24px; height:24px; border-radius:8px; background:var(--ink); color:var(--gold); font-size:.75rem; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-        .top-name { flex:1; font-weight:600; }
+        .top-name { flex:1; font-weight:600; min-width:120px; }
         .top-moy { font-weight:800; }
+        .top-item { flex-wrap:wrap; }
+        .dist-count { margin-left:auto; font-weight:600; color:var(--text-muted); font-size:.72rem; }
+        .distinctions { max-height:240px; overflow-y:auto; }
+        .cert { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:50px; font-size:.7rem; font-weight:700; white-space:nowrap; }
+        .cert-excellence { background:var(--ink); color:var(--gold-light); }
+        .cert-honneur { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); }
 
         .cc-foot { margin-top:18px; }
         .btn-detail { display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:12px; background:var(--ink); color:var(--cream); font-size:.82rem; font-weight:700; text-decoration:none; transition:background .2s; }
         .btn-detail:hover { background:#1a2332; }
+        .btn-certs { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); margin-bottom:8px; }
+        .btn-certs:hover { background:rgba(201,168,76,0.28); }
+        .btn-pdf { width:28px; height:28px; border-radius:8px; border:1.5px solid var(--border); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; text-decoration:none; transition:all .2s; flex-shrink:0; }
+        .btn-pdf:hover { background:var(--ink); border-color:var(--ink); color:var(--gold); }
 
         .empty-state { background:white; border:2px dashed var(--border); border-radius:24px; padding:64px 40px; text-align:center; }
         .empty-state h3 { font-family:'DM Serif Display',serif; font-size:1.5rem; margin-bottom:8px; }
@@ -199,18 +209,39 @@
             </div>
             {% endif %}
 
-            {% if s.top3 %}
-            <div class="top3-title"><i class="bi bi-trophy-fill" style="color:var(--gold);"></i> Meilleurs élèves</div>
-            {% for t in s.top3 %}
-            <div class="top-item">
-                <span class="rank">{{ loop.index }}</span>
-                <span class="top-name">{{ t.eleve.prenom }} {{ t.eleve.nom }}</span>
-                <span class="top-moy">{{ '%.2f'|format(t.moyenne) }}</span>
+            <div class="top3-title">
+                <i class="bi bi-award-fill" style="color:var(--gold);"></i> Distinctions
+                <span class="dist-count">{{ s.excellence|length }} excellence · {{ s.honneur|length }} honneur</span>
             </div>
-            {% endfor %}
+            {% if s.excellence or s.honneur %}
+            <div class="distinctions">
+                {% for t in s.excellence %}
+                <div class="top-item">
+                    <span class="top-name">{{ t.eleve.prenom }} {{ t.eleve.nom }}</span>
+                    <span class="cert cert-excellence"><i class="bi bi-award-fill"></i> Certificat d'excellence</span>
+                    <span class="top-moy">{{ '%.2f'|format(t.moyenne) }}</span>
+                    <a href="{{ url_for('analytics.certificat_eleve', eleve_id=t.eleve.id) }}" target="_blank" class="btn-pdf" title="Imprimer le certificat (PDF)"><i class="bi bi-printer-fill"></i></a>
+                </div>
+                {% endfor %}
+                {% for t in s.honneur %}
+                <div class="top-item">
+                    <span class="top-name">{{ t.eleve.prenom }} {{ t.eleve.nom }}</span>
+                    <span class="cert cert-honneur"><i class="bi bi-patch-check-fill"></i> Certificat d'honneur</span>
+                    <span class="top-moy">{{ '%.2f'|format(t.moyenne) }}</span>
+                    <a href="{{ url_for('analytics.certificat_eleve', eleve_id=t.eleve.id) }}" target="_blank" class="btn-pdf" title="Imprimer le certificat (PDF)"><i class="bi bi-printer-fill"></i></a>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="font-size:.82rem;color:var(--text-muted);padding:8px 0;">Aucune distinction pour le moment (il faut au moins la mention Bien).</div>
             {% endif %}
 
             <div class="cc-foot">
+                {% if s.excellence or s.honneur %}
+                <a href="{{ url_for('analytics.certificats_classe', classe_id=s.classe.id) }}" target="_blank" class="btn-detail btn-certs">
+                    <i class="bi bi-file-earmark-pdf-fill"></i> Imprimer les {{ s.excellence|length + s.honneur|length }} certificats (PDF)
+                </a>
+                {% endif %}
                 <a href="{{ url_for('analytics.analytics_classe', classe_id=s.classe.id) }}" class="btn-detail">
                     <i class="bi bi-graph-up-arrow"></i> Voir l'analyse de la classe
                 </a>
