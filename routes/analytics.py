@@ -392,6 +392,7 @@ def rapport_annuel():
         moy_generale=moy_generale,
     )
 
+
 def _laureats(classe_id):
     """Élèves de la classe distingués, du meilleur au moins bon (excellence d'abord)."""
     data = _charger_stats([classe_id])
@@ -436,7 +437,8 @@ def certificats_classe(classe_id):
     laureats = _laureats(classe.id)
     if not laureats:
         abort(404)
-    return _envoyer_pdf(generer_certificats(ecole, classe, laureats),
+    langue = 'ar' if is_arabe(ecole) else 'fr'
+    return _envoyer_pdf(generer_certificats(ecole, classe, laureats, langue),
                         f"certificats_{classe.nom}.pdf")
 
 
@@ -451,5 +453,6 @@ def certificat_eleve(eleve_id):
     laureat = next((l for l in _laureats(classe.id) if l['eleve_id'] == eleve.id), None)
     if not laureat:
         abort(404)
-    return _envoyer_pdf(generer_certificats(ecole, classe, [laureat]),
+    langue = 'ar' if is_arabe(ecole) else 'fr'
+    return _envoyer_pdf(generer_certificats(ecole, classe, [laureat], langue),
                         f"certificat_{eleve.nom}_{eleve.prenom}.pdf")

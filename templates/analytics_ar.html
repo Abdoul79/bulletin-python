@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الإحصائيات — {{ ecole.nom }}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --ink:#0d1117; --cream:#f5f0e8; --gold:#c9a84c; --gold-light:#e8d5a3;
+            --rust:#c4622d; --mist:#e8edf2; --text-muted:#6b7685; --border:#e8edf2;
+            --ok:#1a6b3c; --ko:#991b1b;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Cairo',sans-serif; background:var(--cream); min-height:100vh; position:relative; overflow-x:hidden; direction:rtl; color:var(--ink); }
+        .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
+        .bg-decor::before { content:''; position:absolute; top:-200px; left:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
+        .bg-decor::after  { content:''; position:absolute; bottom:-150px; right:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
+        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+
+        .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
+        .nav-brand { display:flex; align-items:center; gap:10px; font-size:1.1rem; font-weight:800; color:var(--ink); text-decoration:none; }
+        .brand-icon { width:36px; height:36px; background:var(--ink); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1rem; }
+        .nav-right { display:flex; align-items:center; gap:10px; }
+        .btn-nav { display:flex; align-items:center; gap:8px; padding:8px 18px; background:transparent; border:1.5px solid var(--border); border-radius:50px; font-family:'Cairo',sans-serif; font-size:.85rem; font-weight:600; color:var(--text-muted); text-decoration:none; transition:all .2s; }
+        .btn-nav:hover { border-color:var(--ink); color:var(--ink); }
+        .btn-nav.dark { background:var(--ink); border-color:var(--ink); color:var(--cream); }
+        .btn-nav.dark:hover { background:#1a2332; color:var(--cream); }
+
+        .page-content { position:relative; z-index:1; padding:40px; max-width:1200px; margin:0 auto; }
+
+        .hero { background:var(--ink); border-radius:24px; padding:44px 48px; margin-bottom:32px; position:relative; overflow:hidden; }
+        .hero::before { content:''; position:absolute; top:-100px; left:-100px; width:400px; height:400px; background:radial-gradient(circle,rgba(201,168,76,0.12) 0%,transparent 70%); border-radius:50%; }
+        .hero-inner { position:relative; z-index:1; }
+        .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:.78rem; font-weight:700; margin-bottom:16px; }
+        .hero h1 { font-size:2.1rem; font-weight:800; color:#e8edf2; line-height:1.4; margin-bottom:6px; }
+        .hero h1 span { color:var(--gold-light); }
+        .hero-sub { color:#8793a3; font-size:.9rem; margin-bottom:28px; }
+        .hero-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+        .hero-stat { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px 20px; }
+        .hero-stat-num { font-size:1.7rem; font-weight:800; color:#e8edf2; line-height:1.1; }
+        .hero-stat-num small { font-size:.85rem; font-weight:600; color:#8793a3; }
+        .hero-stat-label { font-size:.75rem; color:#8793a3; font-weight:600; margin-top:6px; }
+
+        .section-header { display:flex; align-items:center; justify-content:space-between; margin:8px 0 16px; }
+        .section-title { font-size:1.3rem; font-weight:800; }
+
+        .panel { background:white; border:1px solid var(--border); border-radius:24px; padding:24px 28px; margin-bottom:32px; }
+        .chart-box { position:relative; height:300px; }
+
+        .classes-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:20px; margin-bottom:32px; }
+        .classe-card { background:white; border:1px solid var(--border); border-radius:20px; padding:26px; transition:border-color .2s, box-shadow .2s; }
+        .classe-card:hover { border-color:var(--gold); box-shadow:0 12px 32px rgba(13,17,23,0.08); }
+        .cc-head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; gap:12px; }
+        .cc-name { font-size:1.25rem; font-weight:800; }
+        .cc-meta { font-size:.78rem; color:var(--text-muted); margin-top:3px; }
+        .cc-avg { text-align:left; }
+        .cc-avg b { font-size:1.6rem; font-weight:800; line-height:1.1; }
+        .cc-avg span { display:block; font-size:.7rem; color:var(--text-muted); font-weight:600; margin-top:2px; }
+        .ok { color:var(--ok); } .ko { color:var(--ko); }
+
+        .trims { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:16px; }
+        .trim { background:var(--mist); border-radius:12px; padding:10px; text-align:center; }
+        .trim b { display:block; font-size:1rem; font-weight:800; }
+        .trim span { font-size:.7rem; font-weight:700; color:var(--text-muted); }
+
+        .rate-row { display:flex; justify-content:space-between; font-size:.8rem; font-weight:700; margin-bottom:6px; }
+        .bar { background:#f0ede7; border-radius:50px; height:7px; overflow:hidden; margin-bottom:18px; }
+        .bar > i { display:block; height:100%; border-radius:50px; background:linear-gradient(to left,#1a6b3c,#22c55e); }
+
+        .mat-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:18px; }
+        .mat-box { border-radius:12px; padding:10px 12px; font-size:.8rem; }
+        .mat-box.forte  { background:rgba(34,139,34,0.07); }
+        .mat-box.faible { background:rgba(220,38,38,0.07); }
+        .mat-box small { display:block; font-size:.7rem; font-weight:700; color:var(--text-muted); margin-bottom:2px; }
+        .mat-box strong { display:block; }
+
+        .top3-title { font-size:.82rem; font-weight:800; margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+        .dist-count { margin-right:auto; font-weight:600; color:var(--text-muted); font-size:.72rem; }
+        .top-item { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:7px 0; border-top:1px solid var(--mist); font-size:.85rem; }
+        .top-name { flex:1; font-weight:700; min-width:120px; }
+        .top-moy { font-weight:800; }
+        .distinctions { max-height:240px; overflow-y:auto; }
+        .cert { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:50px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+        .cert-excellence { background:var(--ink); color:var(--gold-light); }
+        .cert-honneur { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); }
+        .btn-pdf { width:28px; height:28px; border-radius:8px; border:1.5px solid var(--border); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; text-decoration:none; transition:all .2s; flex-shrink:0; }
+        .btn-pdf:hover { background:var(--ink); border-color:var(--ink); color:var(--gold); }
+
+        .cc-foot { margin-top:18px; }
+        .btn-detail { display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:12px; background:var(--ink); color:var(--cream); font-size:.83rem; font-weight:700; text-decoration:none; transition:background .2s; }
+        .btn-detail:hover { background:#1a2332; }
+        .btn-certs { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); margin-bottom:8px; }
+        .btn-certs:hover { background:rgba(201,168,76,0.28); }
+
+        .empty-state { background:white; border:2px dashed var(--border); border-radius:24px; padding:64px 40px; text-align:center; }
+        .empty-state h3 { font-size:1.4rem; font-weight:800; margin-bottom:8px; }
+        .empty-state p { color:var(--text-muted); font-size:.9rem; }
+
+        @media (max-width:900px) { .hero-stats { grid-template-columns:1fr 1fr; } }
+        @media (max-width:600px) {
+            .navbar { padding:0 16px; } .page-content { padding:20px 16px; }
+            .hero { padding:28px 22px; } .hero h1 { font-size:1.6rem; }
+            .classes-grid { grid-template-columns:1fr; }
+            .btn-nav span { display:none; }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-decor"></div>
+<div class="grid-dots"></div>
+
+<nav class="navbar">
+    <a href="{{ url_for('main.dashboard_ar') }}" class="nav-brand">
+        <span class="brand-icon"><i class="bi bi-mortarboard-fill"></i></span>
+        EduBulletin
+    </a>
+    <div class="nav-right">
+        <a href="{{ url_for('main.dashboard_ar') }}" class="btn-nav"><i class="bi bi-arrow-right"></i> <span>لوحة التحكم</span></a>
+        <a href="{{ url_for('analytics.rapport_annuel') }}" class="btn-nav dark"><i class="bi bi-file-earmark-bar-graph"></i> <span>التقرير السنوي</span></a>
+    </div>
+</nav>
+
+<div class="page-content">
+
+    <div class="hero">
+        <div class="hero-inner">
+            <div class="hero-label"><i class="bi bi-bar-chart-line-fill"></i> الإحصائيات</div>
+            <h1>{{ ecole.nom }}<br><span>نتائج المدرسة</span></h1>
+            <p class="hero-sub">المعدلات ونسب النجاح والترتيب، محسوبة على النقاط النشطة للتلاميذ غير المؤرشفين.</p>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ stats_classes|length }}<small> / {{ classes|length }}</small></div>
+                    <div class="hero-stat-label">أقسام تضمّ تلاميذ</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ total_eleves }}</div>
+                    <div class="hero-stat-label">تلميذ</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ '%.2f'|format(moy_ecole) }}<small> من 20</small></div>
+                    <div class="hero-stat-label">معدل المدرسة</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ taux_global }}<small> %</small></div>
+                    <div class="hero-stat-label">نسبة النجاح ({{ total_reussis }} تلميذ ≥ 10)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if stats_classes %}
+
+    <div class="section-header"><h2 class="section-title">معدلات الأقسام حسب الثلاثي</h2></div>
+    <div class="panel">
+        <div class="chart-box"><canvas id="chartClasses"></canvas></div>
+    </div>
+
+    <div class="section-header"><h2 class="section-title">تفاصيل كل قسم</h2></div>
+    <div class="classes-grid">
+        {% for s in stats_classes %}
+        <div class="classe-card">
+            <div class="cc-head">
+                <div>
+                    <h3 class="cc-name">{{ s.classe.nom }}</h3>
+                    <div class="cc-meta">{{ s.nb_eleves }} تلميذ · {{ s.nb_matieres }} مادة · {{ s.classe.annee_scolaire }}</div>
+                </div>
+                <div class="cc-avg">
+                    <b class="{{ 'ok' if s.moy_annuelle >= 10 else 'ko' }}">{{ '%.2f'|format(s.moy_annuelle) }}</b>
+                    <span>المعدل السنوي</span>
+                </div>
+            </div>
+
+            <div class="trims">
+                {% for t in ['T1','T2','T3'] %}
+                <div class="trim">
+                    <b>{{ '%.2f'|format(s.moyennes_trim[t]) if s.moyennes_trim[t] else '—' }}</b>
+                    <span>الثلاثي {{ loop.index }}</span>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="rate-row">
+                <span>نسبة النجاح</span>
+                <span>{{ s.taux_reussite }} % ({{ s.eleves_reussis }}/{{ s.nb_eleves }})</span>
+            </div>
+            <div class="bar"><i style="width:{{ s.taux_reussite }}%"></i></div>
+
+            {% if s.mat_forte %}
+            <div class="mat-pair">
+                <div class="mat-box forte">
+                    <small>أقوى مادة</small>
+                    <strong>{{ s.mat_forte.nom }}</strong>
+                    <span class="ok">{{ '%.2f'|format(s.mat_forte.moyenne) }}</span>
+                </div>
+                <div class="mat-box faible">
+                    <small>أضعف مادة</small>
+                    <strong>{{ s.mat_faible.nom }}</strong>
+                    <span class="ko">{{ '%.2f'|format(s.mat_faible.moyenne) }}</span>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="top3-title">
+                <i class="bi bi-award-fill" style="color:var(--gold);"></i> التميّز والشرف
+                <span class="dist-count">{{ s.excellence|length }} تميّز · {{ s.honneur|length }} شرف</span>
+            </div>
+            {% if s.excellence or s.honneur %}
+            <div class="distinctions">
+                {% for t in s.excellence %}
+                <div class="top-item">
+                    <span class="top-name">{{ t.eleve.prenom }} {{ t.eleve.nom }}</span>
+                    <span class="cert cert-excellence"><i class="bi bi-award-fill"></i> شهادة التميّز</span>
+                    <span class="top-moy">{{ '%.2f'|format(t.moyenne) }}</span>
+                    <a href="{{ url_for('analytics.certificat_eleve', eleve_id=t.eleve.id) }}" target="_blank" class="btn-pdf" title="طباعة الشهادة (PDF)"><i class="bi bi-printer-fill"></i></a>
+                </div>
+                {% endfor %}
+                {% for t in s.honneur %}
+                <div class="top-item">
+                    <span class="top-name">{{ t.eleve.prenom }} {{ t.eleve.nom }}</span>
+                    <span class="cert cert-honneur"><i class="bi bi-patch-check-fill"></i> شهادة الشرف</span>
+                    <span class="top-moy">{{ '%.2f'|format(t.moyenne) }}</span>
+                    <a href="{{ url_for('analytics.certificat_eleve', eleve_id=t.eleve.id) }}" target="_blank" class="btn-pdf" title="طباعة الشهادة (PDF)"><i class="bi bi-printer-fill"></i></a>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="font-size:.82rem;color:var(--text-muted);padding:8px 0;">لا توجد شهادات حالياً (يلزم تقدير «جيد» على الأقل).</div>
+            {% endif %}
+
+            <div class="cc-foot">
+                {% if s.excellence or s.honneur %}
+                <a href="{{ url_for('analytics.certificats_classe', classe_id=s.classe.id) }}" target="_blank" class="btn-detail btn-certs">
+                    <i class="bi bi-file-earmark-pdf-fill"></i> طباعة {{ s.excellence|length + s.honneur|length }} شهادة (PDF)
+                </a>
+                {% endif %}
+                <a href="{{ url_for('analytics.analytics_classe', classe_id=s.classe.id) }}" class="btn-detail">
+                    <i class="bi bi-graph-up-arrow"></i> تحليل القسم
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="empty-state">
+        <h3>لا توجد إحصائيات بعد</h3>
+        <p>أضف تلاميذ إلى أقسامك وأدخل نقاطهم لتظهر النتائج هنا.</p>
+    </div>
+    {% endif %}
+
+</div>
+
+{% if stats_classes %}
+<script>
+    Chart.defaults.font.family = "'Cairo', sans-serif";
+    const classes = [
+        {% for s in stats_classes %}
+        { nom: {{ s.classe.nom|tojson }}, t: [{{ s.moyennes_trim['T1'] }}, {{ s.moyennes_trim['T2'] }}, {{ s.moyennes_trim['T3'] }}] }{{ ',' if not loop.last }}
+        {% endfor %}
+    ];
+    const couleurs = ['#0d1117', '#c9a84c', '#c4622d'];
+    new Chart(document.getElementById('chartClasses'), {
+        type: 'bar',
+        data: {
+            labels: classes.map(c => c.nom),
+            datasets: ['الثلاثي 1', 'الثلاثي 2', 'الثلاثي 3'].map((t, i) => ({
+                label: t,
+                data: classes.map(c => c.t[i] || null),
+                backgroundColor: couleurs[i],
+                borderRadius: 6
+            }))
+        },
+        options: {
+            maintainAspectRatio: false,
+            scales: {
+                x: { reverse: true },
+                y: { min: 0, max: 20, position: 'right', title: { display: true, text: 'المعدل من 20' } }
+            },
+            plugins: { legend: { position: 'bottom', rtl: true }, tooltip: { rtl: true } }
+        }
+    });
+</script>
+{% endif %}
+</body>
+</html>

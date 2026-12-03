@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحليل {{ classe.nom }} — EduBulletin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --ink:#0d1117; --cream:#f5f0e8; --gold:#c9a84c; --gold-light:#e8d5a3;
+            --rust:#c4622d; --mist:#e8edf2; --text-muted:#6b7685; --border:#e8edf2;
+            --ok:#1a6b3c; --ko:#991b1b;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Cairo',sans-serif; background:var(--cream); min-height:100vh; position:relative; overflow-x:hidden; direction:rtl; color:var(--ink); }
+        .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
+        .bg-decor::before { content:''; position:absolute; top:-200px; left:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
+        .bg-decor::after  { content:''; position:absolute; bottom:-150px; right:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
+        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+
+        .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
+        .nav-brand { display:flex; align-items:center; gap:10px; font-size:1.1rem; font-weight:800; color:var(--ink); text-decoration:none; }
+        .brand-icon { width:36px; height:36px; background:var(--ink); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1rem; }
+        .nav-right { display:flex; align-items:center; gap:10px; }
+        .btn-nav { display:flex; align-items:center; gap:8px; padding:8px 18px; background:transparent; border:1.5px solid var(--border); border-radius:50px; font-family:'Cairo',sans-serif; font-size:.85rem; font-weight:600; color:var(--text-muted); text-decoration:none; transition:all .2s; }
+        .btn-nav:hover { border-color:var(--ink); color:var(--ink); }
+
+        .page-content { position:relative; z-index:1; padding:40px; max-width:1200px; margin:0 auto; }
+
+        .hero { background:var(--ink); border-radius:24px; padding:44px 48px; margin-bottom:32px; position:relative; overflow:hidden; }
+        .hero::before { content:''; position:absolute; top:-100px; left:-100px; width:400px; height:400px; background:radial-gradient(circle,rgba(201,168,76,0.12) 0%,transparent 70%); border-radius:50%; }
+        .hero-inner { position:relative; z-index:1; }
+        .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:.78rem; font-weight:700; margin-bottom:16px; }
+        .hero h1 { font-size:2.1rem; font-weight:800; color:#e8edf2; line-height:1.4; margin-bottom:6px; }
+        .hero h1 span { color:var(--gold-light); }
+        .hero-sub { color:#8793a3; font-size:.9rem; margin-bottom:28px; }
+        .hero-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+        .hero-stat { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px 20px; }
+        .hero-stat-num { font-size:1.7rem; font-weight:800; color:#e8edf2; line-height:1.1; }
+        .hero-stat-num small { font-size:.85rem; font-weight:600; color:#8793a3; }
+        .hero-stat-label { font-size:.75rem; color:#8793a3; font-weight:600; margin-top:6px; }
+
+        .section-title { font-size:1.3rem; font-weight:800; margin:8px 0 16px; }
+
+        .two-col { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; }
+        .panel { background:white; border:1px solid var(--border); border-radius:24px; overflow:hidden; margin-bottom:32px; }
+        .two-col .panel { margin-bottom:0; }
+        .panel-head { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+        .panel-title { font-size:1rem; font-weight:800; display:flex; align-items:center; gap:10px; }
+        .pill { background:var(--ink); color:var(--gold); padding:3px 11px; border-radius:50px; font-size:.72rem; font-weight:700; }
+        .panel-body { padding:20px 24px; }
+        .chart-box { position:relative; height:280px; }
+
+        .table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; font-size:.87rem; }
+        th { text-align:right; padding:12px 16px; font-size:.74rem; font-weight:700; color:var(--text-muted); background:#faf8f3; border-bottom:1px solid var(--border); white-space:nowrap; }
+        td { padding:12px 16px; border-bottom:1px solid var(--mist); vertical-align:middle; }
+        tr:last-child td { border-bottom:none; }
+        tbody tr:hover { background:rgba(201,168,76,0.04); }
+        th.num, td.num { text-align:center; }
+        .rank { width:26px; height:26px; border-radius:8px; background:var(--mist); font-size:.75rem; font-weight:800; display:inline-flex; align-items:center; justify-content:center; }
+        .rank.top { background:var(--ink); color:var(--gold); }
+        .nom { font-weight:700; }
+        .mat { font-size:.72rem; color:#7a5c10; background:rgba(201,168,76,0.1); padding:1px 7px; border-radius:6px; font-weight:700; margin-right:6px; }
+        .moy { font-weight:800; }
+        .ok { color:var(--ok); } .ko { color:var(--ko); } .nd { color:#b3bcc8; }
+        .badge { display:inline-block; padding:3px 10px; border-radius:50px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+        .badge.admis { background:rgba(34,139,34,0.1); color:var(--ok); }
+        .badge.recale { background:rgba(220,38,38,0.08); color:var(--ko); }
+        .badge.mention { background:var(--mist); color:var(--ink); }
+
+        .mbar { background:#f0ede7; border-radius:50px; height:6px; width:90px; overflow:hidden; display:inline-block; vertical-align:middle; margin-left:8px; }
+        .mbar > i { display:block; height:100%; border-radius:50px; background:linear-gradient(to left,#c9a84c,#e8b84c); }
+        .mbar.good > i { background:linear-gradient(to left,#1a6b3c,#22c55e); }
+        .mbar.bad > i { background:linear-gradient(to left,#c4622d,#dc2626); }
+
+        .empty-state { padding:48px 24px; text-align:center; color:var(--text-muted); font-size:.9rem; }
+        .empty-state h4 { font-size:1.1rem; font-weight:800; color:var(--ink); margin-bottom:6px; }
+
+        @media (max-width:900px) { .hero-stats { grid-template-columns:1fr 1fr; } .two-col { grid-template-columns:1fr; } }
+        @media (max-width:600px) {
+            .navbar { padding:0 16px; } .page-content { padding:20px 16px; }
+            .hero { padding:28px 22px; } .hero h1 { font-size:1.6rem; }
+            .btn-nav span { display:none; }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-decor"></div>
+<div class="grid-dots"></div>
+
+{# ترجمة التقديرات (القيم الداخلية بالفرنسية) #}
+{% set MENT = {'Très bien': 'جيد جداً', 'Bien': 'جيد', 'Assez bien': 'حسن', 'Passable': 'مقبول', 'Insuffisant': 'ضعيف'} %}
+
+<nav class="navbar">
+    <a href="{{ url_for('main.dashboard_ar') }}" class="nav-brand">
+        <span class="brand-icon"><i class="bi bi-mortarboard-fill"></i></span>
+        EduBulletin
+    </a>
+    <div class="nav-right">
+        <a href="{{ url_for('main.gestion_classe_ar', classe_id=classe.id) }}" class="btn-nav"><i class="bi bi-arrow-right"></i> <span>إدارة القسم</span></a>
+        <a href="{{ url_for('analytics.dashboard_analytics') }}" class="btn-nav"><i class="bi bi-bar-chart-line"></i> <span>إحصائيات المدرسة</span></a>
+    </div>
+</nav>
+
+<div class="page-content">
+
+    {% set nb_total = eleves_data|length %}
+    {% set taux = ((nb_admis / nb_total) * 100)|round|int if nb_total else 0 %}
+
+    <div class="hero">
+        <div class="hero-inner">
+            <div class="hero-label"><i class="bi bi-graph-up-arrow"></i> تحليل القسم</div>
+            <h1>{{ classe.nom }}<br><span>{{ classe.annee_scolaire }}</span></h1>
+            <p class="hero-sub">تطوّر التلاميذ ونتائج المواد، ثلاثياً بعد ثلاثي.</p>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ nb_total }}</div>
+                    <div class="hero-stat-label">تلميذ</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ nb_admis }}<small> / {{ nb_total }}</small></div>
+                    <div class="hero-stat-label">ناجحون (المعدل ≥ 10)</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ taux }}<small> %</small></div>
+                    <div class="hero-stat-label">نسبة النجاح · {{ nb_recale }} متعثّر</div>
+                </div>
+                <div class="hero-stat">
+                    {% set derniere = class_trim['T3'] or class_trim['T2'] or class_trim['T1'] %}
+                    <div class="hero-stat-num">{{ '%.2f'|format(derniere) }}<small> من 20</small></div>
+                    <div class="hero-stat-label">معدل آخر ثلاثي منقَّط</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if nb_total == 0 %}
+    <div class="panel"><div class="empty-state">
+        <h4>لا يوجد تلاميذ في هذا القسم</h4>
+        أضف تلاميذ من صفحة إدارة القسم لعرض التحليل.
+    </div></div>
+    {% else %}
+
+    <div class="two-col">
+        <div class="panel">
+            <div class="panel-head"><div class="panel-title"><i class="bi bi-activity" style="color:var(--gold);"></i> معدل القسم</div></div>
+            <div class="panel-body"><div class="chart-box"><canvas id="chartTrim"></canvas></div></div>
+        </div>
+        <div class="panel">
+            <div class="panel-head"><div class="panel-title"><i class="bi bi-book" style="color:var(--ok);"></i> المعدل حسب المادة</div></div>
+            <div class="panel-body"><div class="chart-box"><canvas id="chartMat"></canvas></div></div>
+        </div>
+    </div>
+
+    <h2 class="section-title">ترتيب التلاميذ</h2>
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-people" style="color:var(--gold);"></i> التطوّر خلال السنة</div>
+            <span class="pill">{{ nb_total }}</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="num">الرتبة</th><th>التلميذ</th>
+                        <th class="num">الثلاثي 1</th><th class="num">الثلاثي 2</th><th class="num">الثلاثي 3</th>
+                        <th class="num">المعدل السنوي</th><th>التقدير</th><th>القرار</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for d in eleves_data %}
+                    <tr>
+                        <td class="num"><span class="rank {{ 'top' if loop.index <= 3 and d.moy_ann > 0 }}">{{ loop.index }}</span></td>
+                        <td><span class="nom">{{ d.eleve.prenom }} {{ d.eleve.nom }}</span>{% if d.eleve.matricule %}<span class="mat">{{ d.eleve.matricule }}</span>{% endif %}</td>
+                        {% for t in ['T1','T2','T3'] %}
+                            {% set v = d[t] %}
+                            <td class="num">
+                                {% if v is not none %}<span class="{{ 'ok' if v >= 10 else 'ko' }}">{{ '%.2f'|format(v) }}</span>
+                                {% else %}<span class="nd">—</span>{% endif %}
+                            </td>
+                        {% endfor %}
+                        <td class="num">
+                            {% if d.moy_ann > 0 %}<span class="moy {{ 'ok' if d.admis else 'ko' }}">{{ '%.2f'|format(d.moy_ann) }}</span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                        <td>{% if d.moy_ann > 0 %}<span class="badge mention">{{ MENT[d.mention] }}</span>{% else %}<span class="nd">بلا نقاط</span>{% endif %}</td>
+                        <td>
+                            {% if d.moy_ann > 0 %}
+                                <span class="badge {{ 'admis' if d.admis else 'recale' }}">{{ 'ناجح' if d.admis else 'غير كافٍ' }}</span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <h2 class="section-title">نتائج المواد</h2>
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-journal-bookmark" style="color:var(--ok);"></i> من الأضعف إلى الأقوى</div>
+            <span class="pill">{{ matieres_stats|length }}</span>
+        </div>
+        {% if matieres_stats %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>المادة</th><th class="num">الثلاثي 1</th><th class="num">الثلاثي 2</th><th class="num">الثلاثي 3</th><th>المعدل السنوي</th></tr>
+                </thead>
+                <tbody>
+                {% for m in matieres_stats %}
+                    <tr>
+                        <td class="nom">{{ m.matiere.nom }}</td>
+                        {% for t in ['T1','T2','T3'] %}
+                            <td class="num">{% if m[t] %}<span class="{{ 'ok' if m[t] >= 10 else 'ko' }}">{{ '%.2f'|format(m[t]) }}</span>{% else %}<span class="nd">—</span>{% endif %}</td>
+                        {% endfor %}
+                        <td>
+                            {% if m.moyenne %}
+                            <span class="moy {{ 'ok' if m.moyenne >= 10 else 'ko' }}">{{ '%.2f'|format(m.moyenne) }}</span>
+                            <span class="mbar {{ 'good' if m.moyenne >= 12 else 'bad' if m.moyenne < 10 }}"><i style="width:{{ (m.moyenne / 20 * 100)|round|int }}%"></i></span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state"><h4>لا توجد مواد</h4>أضف مواد إلى جدول حصص هذا القسم.</div>
+        {% endif %}
+    </div>
+
+    {% endif %}
+</div>
+
+{% if nb_total > 0 %}
+<script>
+    Chart.defaults.font.family = "'Cairo', sans-serif";
+    const trims = [{{ class_trim['T1'] }}, {{ class_trim['T2'] }}, {{ class_trim['T3'] }}];
+    new Chart(document.getElementById('chartTrim'), {
+        type: 'line',
+        data: {
+            labels: ['الثلاثي 1', 'الثلاثي 2', 'الثلاثي 3'],
+            datasets: [{
+                label: 'معدل القسم',
+                data: trims.map(v => v || null),
+                borderColor: '#c9a84c', backgroundColor: 'rgba(201,168,76,0.15)',
+                fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: '#0d1117'
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            scales: { x: { reverse: true }, y: { min: 0, max: 20, position: 'right' } },
+            plugins: { legend: { display: false }, tooltip: { rtl: true } }
+        }
+    });
+
+    const mats = [
+        {% for m in matieres_stats %}
+        { nom: {{ m.matiere.nom|tojson }}, moy: {{ m.moyenne }} }{{ ',' if not loop.last }}
+        {% endfor %}
+    ];
+    new Chart(document.getElementById('chartMat'), {
+        type: 'bar',
+        data: {
+            labels: mats.map(m => m.nom),
+            datasets: [{
+                data: mats.map(m => m.moy || null),
+                backgroundColor: mats.map(m => m.moy >= 10 ? '#1a6b3c' : '#c4622d'),
+                borderRadius: 6
+            }]
+        },
+        options: {
+            indexAxis: 'y', maintainAspectRatio: false,
+            scales: { x: { min: 0, max: 20, reverse: true }, y: { position: 'right' } },
+            plugins: { legend: { display: false }, tooltip: { rtl: true } }
+        }
+    });
+</script>
+{% endif %}
+</body>
+</html>
