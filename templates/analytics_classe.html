@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analyse {{ classe.nom }} — EduBulletin</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --ink:#0d1117; --cream:#f5f0e8; --gold:#c9a84c; --gold-light:#e8d5a3;
+            --rust:#c4622d; --mist:#e8edf2; --text-muted:#6b7685; --border:#e8edf2;
+            --ok:#1a6b3c; --ko:#991b1b;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'DM Sans',sans-serif; background:var(--cream); min-height:100vh; position:relative; overflow-x:hidden; color:var(--ink); }
+        .bg-decor { position:fixed; inset:0; z-index:0; pointer-events:none; }
+        .bg-decor::before { content:''; position:absolute; top:-200px; right:-200px; width:600px; height:600px; background:radial-gradient(circle,rgba(201,168,76,0.1) 0%,transparent 70%); border-radius:50%; }
+        .bg-decor::after  { content:''; position:absolute; bottom:-150px; left:-150px; width:500px; height:500px; background:radial-gradient(circle,rgba(196,98,45,0.07) 0%,transparent 70%); border-radius:50%; }
+        .grid-dots { position:fixed; inset:0; z-index:0; background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px); background-size:32px 32px; }
+
+        .navbar { position:sticky; top:0; z-index:100; background:rgba(245,240,232,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(201,168,76,0.2); padding:0 40px; height:64px; display:flex; align-items:center; justify-content:space-between; }
+        .nav-brand { display:flex; align-items:center; gap:10px; font-family:'DM Serif Display',serif; font-size:1.3rem; color:var(--ink); text-decoration:none; }
+        .brand-icon { width:36px; height:36px; background:var(--ink); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1rem; }
+        .nav-right { display:flex; align-items:center; gap:10px; }
+        .btn-nav { display:flex; align-items:center; gap:8px; padding:8px 18px; background:transparent; border:1.5px solid var(--border); border-radius:50px; font-size:.85rem; font-weight:600; color:var(--text-muted); text-decoration:none; transition:all .2s; }
+        .btn-nav:hover { border-color:var(--ink); color:var(--ink); }
+
+        .page-content { position:relative; z-index:1; padding:40px; max-width:1200px; margin:0 auto; }
+
+        .hero { background:var(--ink); border-radius:24px; padding:44px 48px; margin-bottom:32px; position:relative; overflow:hidden; }
+        .hero::before { content:''; position:absolute; top:-100px; right:-100px; width:400px; height:400px; background:radial-gradient(circle,rgba(201,168,76,0.12) 0%,transparent 70%); border-radius:50%; }
+        .hero-inner { position:relative; z-index:1; }
+        .hero-label { display:inline-flex; align-items:center; gap:8px; background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.25); color:var(--gold); padding:6px 14px; border-radius:50px; font-size:.75rem; font-weight:600; margin-bottom:16px; }
+        .hero h1 { font-family:'DM Serif Display',serif; font-size:2.6rem; color:#e8edf2; line-height:1.15; margin-bottom:8px; }
+        .hero h1 em { font-style:italic; color:var(--gold-light); }
+        .hero-sub { color:#8793a3; font-size:.92rem; margin-bottom:28px; }
+        .hero-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+        .hero-stat { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px 20px; }
+        .hero-stat-num { font-size:1.7rem; font-weight:800; color:#e8edf2; line-height:1; }
+        .hero-stat-num small { font-size:.9rem; font-weight:600; color:#8793a3; }
+        .hero-stat-label { font-size:.75rem; color:#8793a3; font-weight:500; margin-top:6px; }
+
+        .section-title { font-family:'DM Serif Display',serif; font-size:1.4rem; margin:8px 0 16px; }
+
+        .two-col { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; }
+        .panel { background:white; border:1px solid var(--border); border-radius:24px; overflow:hidden; margin-bottom:32px; }
+        .two-col .panel { margin-bottom:0; }
+        .panel-head { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+        .panel-title { font-family:'DM Serif Display',serif; font-size:1.1rem; display:flex; align-items:center; gap:10px; }
+        .pill { background:var(--ink); color:var(--gold); padding:3px 11px; border-radius:50px; font-size:.72rem; font-weight:700; }
+        .panel-body { padding:20px 24px; }
+        .chart-box { position:relative; height:280px; }
+
+        /* Tables */
+        .table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; font-size:.87rem; }
+        th { text-align:left; padding:12px 16px; font-size:.72rem; font-weight:700; color:var(--text-muted); background:#faf8f3; border-bottom:1px solid var(--border); white-space:nowrap; }
+        td { padding:12px 16px; border-bottom:1px solid var(--mist); vertical-align:middle; }
+        tr:last-child td { border-bottom:none; }
+        tbody tr:hover { background:rgba(201,168,76,0.04); }
+        th.num, td.num { text-align:center; }
+        .rank { width:26px; height:26px; border-radius:8px; background:var(--mist); font-size:.75rem; font-weight:800; display:inline-flex; align-items:center; justify-content:center; }
+        .rank.top { background:var(--ink); color:var(--gold); }
+        .nom { font-weight:700; }
+        .mat { font-size:.72rem; color:#7a5c10; background:rgba(201,168,76,0.1); padding:1px 7px; border-radius:6px; font-weight:700; margin-left:6px; }
+        .moy { font-weight:800; }
+        .ok { color:var(--ok); } .ko { color:var(--ko); } .nd { color:#b3bcc8; }
+        .badge { display:inline-block; padding:3px 10px; border-radius:50px; font-size:.72rem; font-weight:700; }
+        .badge.admis { background:rgba(34,139,34,0.1); color:var(--ok); }
+        .badge.recale { background:rgba(220,38,38,0.08); color:var(--ko); }
+        .badge.mention { background:var(--mist); color:var(--ink); }
+
+        .mbar { background:#f0ede7; border-radius:50px; height:6px; width:90px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:8px; }
+        .mbar > i { display:block; height:100%; border-radius:50px; background:linear-gradient(to right,#c9a84c,#e8b84c); }
+        .mbar.good > i { background:linear-gradient(to right,#1a6b3c,#22c55e); }
+        .mbar.bad > i { background:linear-gradient(to right,#c4622d,#dc2626); }
+
+        .empty-state { padding:48px 24px; text-align:center; color:var(--text-muted); font-size:.9rem; }
+        .empty-state h4 { font-family:'DM Serif Display',serif; font-size:1.2rem; color:var(--ink); margin-bottom:6px; }
+
+        @media (max-width:900px) { .hero-stats { grid-template-columns:1fr 1fr; } .two-col { grid-template-columns:1fr; } }
+        @media (max-width:600px) {
+            .navbar { padding:0 16px; } .page-content { padding:20px 16px; }
+            .hero { padding:28px 22px; } .hero h1 { font-size:1.8rem; }
+            .btn-nav span { display:none; }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-decor"></div>
+<div class="grid-dots"></div>
+
+<nav class="navbar">
+    <a href="{{ url_for('main.dashboard') }}" class="nav-brand">
+        <span class="brand-icon"><i class="bi bi-mortarboard-fill"></i></span>
+        EduBulletin
+    </a>
+    <div class="nav-right">
+        <a href="{{ url_for('main.gestion_classe', classe_id=classe.id) }}" class="btn-nav"><i class="bi bi-arrow-left"></i> <span>Fiche de classe</span></a>
+        <a href="{{ url_for('analytics.dashboard_analytics') }}" class="btn-nav"><i class="bi bi-bar-chart-line"></i> <span>Statistiques école</span></a>
+    </div>
+</nav>
+
+<div class="page-content">
+
+    {% set nb_total = eleves_data|length %}
+    {% set taux = ((nb_admis / nb_total) * 100)|round|int if nb_total else 0 %}
+    {% set avec_notes = eleves_data|selectattr('moy_ann', 'gt', 0)|list %}
+
+    <div class="hero">
+        <div class="hero-inner">
+            <div class="hero-label"><i class="bi bi-graph-up-arrow"></i> Analyse de classe</div>
+            <h1>{{ classe.nom }}<br><em>{{ classe.annee_scolaire }}</em></h1>
+            <p class="hero-sub">Progression des élèves et résultats par matière, trimestre après trimestre.</p>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ nb_total }}</div>
+                    <div class="hero-stat-label">élèves</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ nb_admis }}<small> / {{ nb_total }}</small></div>
+                    <div class="hero-stat-label">admis (moyenne ≥ 10)</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num">{{ taux }}<small> %</small></div>
+                    <div class="hero-stat-label">taux de réussite · {{ nb_recale }} en difficulté</div>
+                </div>
+                <div class="hero-stat">
+                    {% set derniere = class_trim['T3'] or class_trim['T2'] or class_trim['T1'] %}
+                    <div class="hero-stat-num">{{ '%.2f'|format(derniere) }}<small> /20</small></div>
+                    <div class="hero-stat-label">moyenne du dernier trimestre noté</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if nb_total == 0 %}
+    <div class="panel"><div class="empty-state">
+        <h4>Aucun élève dans cette classe</h4>
+        Ajoutez des élèves depuis la fiche de classe pour voir l'analyse.
+    </div></div>
+    {% else %}
+
+    <!-- Graphiques -->
+    <div class="two-col">
+        <div class="panel">
+            <div class="panel-head"><div class="panel-title"><i class="bi bi-activity" style="color:var(--gold);"></i> Moyenne de la classe</div></div>
+            <div class="panel-body"><div class="chart-box"><canvas id="chartTrim"></canvas></div></div>
+        </div>
+        <div class="panel">
+            <div class="panel-head"><div class="panel-title"><i class="bi bi-book" style="color:var(--ok);"></i> Moyenne par matière</div></div>
+            <div class="panel-body"><div class="chart-box"><canvas id="chartMat"></canvas></div></div>
+        </div>
+    </div>
+
+    <!-- Élèves -->
+    <h2 class="section-title">Classement des élèves</h2>
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-people" style="color:var(--gold);"></i> Progression sur l'année</div>
+            <span class="pill">{{ nb_total }}</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="num">Rang</th><th>Élève</th>
+                        <th class="num">T1</th><th class="num">T2</th><th class="num">T3</th>
+                        <th class="num">Moyenne annuelle</th><th>Mention</th><th>Décision</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for d in eleves_data %}
+                    <tr>
+                        <td class="num"><span class="rank {{ 'top' if loop.index <= 3 and d.moy_ann > 0 }}">{{ loop.index }}</span></td>
+                        <td><span class="nom">{{ d.eleve.prenom }} {{ d.eleve.nom }}</span><span class="mat">{{ d.eleve.matricule }}</span></td>
+                        {% for t in ['T1','T2','T3'] %}
+                            {% set v = d[t] %}
+                            <td class="num">
+                                {% if v is not none %}<span class="{{ 'ok' if v >= 10 else 'ko' }}">{{ '%.2f'|format(v) }}</span>
+                                {% else %}<span class="nd">—</span>{% endif %}
+                            </td>
+                        {% endfor %}
+                        <td class="num">
+                            {% if d.moy_ann > 0 %}<span class="moy {{ 'ok' if d.admis else 'ko' }}">{{ '%.2f'|format(d.moy_ann) }}</span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                        <td>{% if d.moy_ann > 0 %}<span class="badge mention">{{ d.mention }}</span>{% else %}<span class="nd">Pas de notes</span>{% endif %}</td>
+                        <td>
+                            {% if d.moy_ann > 0 %}
+                                <span class="badge {{ 'admis' if d.admis else 'recale' }}">{{ 'Admis' if d.admis else 'Insuffisant' }}</span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Matières -->
+    <h2 class="section-title">Résultats par matière</h2>
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-journal-bookmark" style="color:var(--ok);"></i> Du plus faible au plus fort</div>
+            <span class="pill">{{ matieres_stats|length }}</span>
+        </div>
+        {% if matieres_stats %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Matière</th><th class="num">T1</th><th class="num">T2</th><th class="num">T3</th><th>Moyenne annuelle</th></tr>
+                </thead>
+                <tbody>
+                {% for m in matieres_stats %}
+                    <tr>
+                        <td class="nom">{{ m.matiere.nom }}</td>
+                        {% for t in ['T1','T2','T3'] %}
+                            <td class="num">{% if m[t] %}<span class="{{ 'ok' if m[t] >= 10 else 'ko' }}">{{ '%.2f'|format(m[t]) }}</span>{% else %}<span class="nd">—</span>{% endif %}</td>
+                        {% endfor %}
+                        <td>
+                            {% if m.moyenne %}
+                            <span class="mbar {{ 'good' if m.moyenne >= 12 else 'bad' if m.moyenne < 10 }}"><i style="width:{{ (m.moyenne / 20 * 100)|round|int }}%"></i></span>
+                            <span class="moy {{ 'ok' if m.moyenne >= 10 else 'ko' }}">{{ '%.2f'|format(m.moyenne) }}</span>
+                            {% else %}<span class="nd">—</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state"><h4>Aucune matière</h4>Ajoutez des matières à l'emploi du temps de cette classe.</div>
+        {% endif %}
+    </div>
+
+    {% endif %}
+</div>
+
+{% if nb_total > 0 %}
+<script>
+    const trims = [{{ class_trim['T1'] }}, {{ class_trim['T2'] }}, {{ class_trim['T3'] }}];
+    new Chart(document.getElementById('chartTrim'), {
+        type: 'line',
+        data: {
+            labels: ['T1', 'T2', 'T3'],
+            datasets: [{
+                label: 'Moyenne de la classe',
+                data: trims.map(v => v || null),
+                borderColor: '#c9a84c', backgroundColor: 'rgba(201,168,76,0.15)',
+                fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: '#0d1117'
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            scales: { y: { min: 0, max: 20 } },
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    const mats = [
+        {% for m in matieres_stats %}
+        { nom: {{ m.matiere.nom|tojson }}, moy: {{ m.moyenne }} }{{ ',' if not loop.last }}
+        {% endfor %}
+    ];
+    new Chart(document.getElementById('chartMat'), {
+        type: 'bar',
+        data: {
+            labels: mats.map(m => m.nom),
+            datasets: [{
+                data: mats.map(m => m.moy || null),
+                backgroundColor: mats.map(m => m.moy >= 10 ? '#1a6b3c' : '#c4622d'),
+                borderRadius: 6
+            }]
+        },
+        options: {
+            indexAxis: 'y', maintainAspectRatio: false,
+            scales: { x: { min: 0, max: 20 } },
+            plugins: { legend: { display: false } }
+        }
+    });
+</script>
+{% endif %}
+</body>
+</html>

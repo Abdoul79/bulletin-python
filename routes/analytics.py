@@ -1,28 +1,39 @@
 """
 routes/analytics.py
 Blueprint analytique — statistiques avancées EduBulletin
+
+Règles de calcul (identiques aux bulletins PDF) :
+  - seules les notes ACTIVES comptent (les notes « suspendues » sont ignorées) ;
+  - seuls les élèves NON archivés comptent ;
+  - moyenne d'un élève sur un trimestre = moyenne de ses notes du trimestre ;
+  - moyenne annuelle d'un élève = moyenne de ses moyennes trimestrielles disponibles ;
+  - moyenne d'une matière = notes des élèves de CETTE classe uniquement
+    (la matière étant partagée par toute l'école, on ne mélange jamais les classes).
+Les statistiques de toutes les classes sont calculées avec quelques requêtes groupées
+(au lieu d'une requête par élève, matière et trimestre).
 """
+from collections import defaultdict
 
 from flask import Blueprint, render_template, abort, session
-from models import db, Ecole, Classe, Eleve, Matiere, Note
-from functools import wraps
 from sqlalchemy import func
+
+from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Note
+from utils import login_required      # redirige vers auth.login si non connecté
 
 analytics_bp = Blueprint('analytics', __name__)
 
+TRIMS = ('T1', 'T2', 'T3')
 
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'ecole_id' not in session:
-            from flask import redirect, url_for
-            return redirect(url_for('main.login'))
-        return f(*args, **kwargs)
-    return decorated
 
+# ══════════════════════════════════════════════════════════════
+#  OUTILS
+# ══════════════════════════════════════════════════════════════
 
 def get_ecole():
-    return Ecole.query.get(session['ecole_id'])
+    ecole = db.session.get(Ecole, session['ecole_id'])
+    if not ecole:
+        abort(403)
+    return ecole
 
 
 def is_arabe(ecole):
@@ -32,9 +43,15 @@ def is_arabe(ecole):
     return ecole.type_ecole in ('arabe', 'franco_arabe', 'franco-arabe')
 
 
-def _moyenne_notes(notes_list):
-    vals = [n for n in notes_list if n is not None]
-    return round(sum(vals) / len(vals), 2) if vals else 0.0
+def _moy(valeurs):
+    """Moyenne arrondie des valeurs non vides ; 0.0 s'il n'y en a aucune."""
+    v = [x for x in valeurs if x is not None]
+    return round(sum(v) / len(v), 2) if v else 0.0
+
+
+def _moy_annuelle(trims):
+    """{'T1': 13.0, 'T2': 16.0} -> 14.5 (moyenne des moyennes trimestrielles disponibles)."""
+    return _moy(list(trims.values()))
 
 
 def _mention(moy):
@@ -43,6 +60,77 @@ def _mention(moy):
     if moy >= 12: return 'Assez bien'
     if moy >= 10: return 'Passable'
     return 'Insuffisant'
+
+
+def _charger_stats(classe_ids):
+    """
+    Charge, en 5 requêtes, tout ce qu'il faut pour les classes demandées.
+
+    Retourne un dict :
+      eleves        {classe_id: [Eleve non archivés, triés par nom]}
+      matieres      {classe_id: [Matiere de la classe (via ses créneaux), triées par nom]}
+      moy_eleve     {eleve_id: {'T1': moyenne, ...}}             (trimestres ayant des notes)
+      moy_mat_trim  {(classe_id, matiere_id): {'T1': moyenne, ...}}
+      moy_mat_all   {(classe_id, matiere_id): moyenne de toutes les notes}
+    """
+    out = {'eleves': defaultdict(list), 'matieres': defaultdict(list),
+           'moy_eleve': {}, 'moy_mat_trim': {}, 'moy_mat_all': {}}
+    if not classe_ids:
+        return out
+
+    # 1) Élèves non archivés
+    for e in (Eleve.query
+              .filter(Eleve.classe_id.in_(classe_ids), Eleve.archive == False)  # noqa: E712
+              .order_by(Eleve.nom, Eleve.prenom).all()):
+        out['eleves'][e.classe_id].append(e)
+
+    # 2) Matières de chaque classe (distinctes, via les créneaux)
+    vus = set()
+    for classe_id, matiere in (db.session.query(Creneau.classe_id, Matiere)
+                               .join(Matiere, Matiere.id == Creneau.matiere_id)
+                               .filter(Creneau.classe_id.in_(classe_ids))
+                               .order_by(Matiere.nom).all()):
+        if (classe_id, matiere.id) not in vus:
+            vus.add((classe_id, matiere.id))
+            out['matieres'][classe_id].append(matiere)
+
+    # Notes ACTIVES des élèves NON archivés de ces classes
+    filtre = (Eleve.classe_id.in_(classe_ids), Eleve.archive == False,          # noqa: E712
+              Note.statut == 'active', Note.trimestre.in_(TRIMS))
+
+    # 3) Moyenne de chaque élève par trimestre
+    for eid, trim, moyenne in (db.session.query(Note.eleve_id, Note.trimestre, func.avg(Note.note))
+                               .join(Eleve, Eleve.id == Note.eleve_id)
+                               .filter(*filtre)
+                               .group_by(Note.eleve_id, Note.trimestre).all()):
+        out['moy_eleve'].setdefault(eid, {})[trim] = float(moyenne)
+
+    # 4) Moyenne de chaque matière par trimestre, dans chaque classe
+    for classe_id, mid, trim, moyenne in (db.session.query(Eleve.classe_id, Note.matiere_id,
+                                                           Note.trimestre, func.avg(Note.note))
+                                          .join(Eleve, Eleve.id == Note.eleve_id)
+                                          .filter(*filtre)
+                                          .group_by(Eleve.classe_id, Note.matiere_id, Note.trimestre).all()):
+        out['moy_mat_trim'].setdefault((classe_id, mid), {})[trim] = float(moyenne)
+
+    # 5) Moyenne de chaque matière sur l'année, dans chaque classe
+    for classe_id, mid, moyenne in (db.session.query(Eleve.classe_id, Note.matiere_id, func.avg(Note.note))
+                                    .join(Eleve, Eleve.id == Note.eleve_id)
+                                    .filter(*filtre)
+                                    .group_by(Eleve.classe_id, Note.matiere_id).all()):
+        out['moy_mat_all'][(classe_id, mid)] = float(moyenne)
+
+    return out
+
+
+def _moyennes_classe_par_trimestre(eleves, moy_eleve):
+    """Moyenne de la classe par trimestre = moyenne des moyennes des élèves ayant des notes."""
+    return {t: _moy([moy_eleve.get(e.id, {}).get(t) for e in eleves]) for t in TRIMS}
+
+
+def _classer_eleves(eleves, moy_eleve):
+    """[(eleve, a_des_notes, moyenne_annuelle)]"""
+    return [(e, e.id in moy_eleve, _moy_annuelle(moy_eleve.get(e.id, {}))) for e in eleves]
 
 
 # ══════════════════════════════════════════════════════════════
@@ -54,65 +142,37 @@ def _mention(moy):
 def dashboard_analytics():
     ecole   = get_ecole()
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
+    data    = _charger_stats([c.id for c in classes])
 
     stats_classes = []
 
     for classe in classes:
-        eleves  = Eleve.query.filter_by(classe_id=classe.id).all()
+        eleves = data['eleves'].get(classe.id, [])
         if not eleves:
             continue
+        matieres = data['matieres'].get(classe.id, [])
 
-        matieres = Matiere.query.filter_by(classe_id=classe.id).all()
+        classement   = _classer_eleves(eleves, data['moy_eleve'])
+        avec_notes   = [(e, moy) for e, a_notes, moy in classement if a_notes]
 
-        # Moyennes par trimestre pour la classe
-        moyennes_trim = {}
-        for trim in ['T1', 'T2', 'T3']:
-            notes_trim = Note.query.join(Eleve).filter(
-                Eleve.classe_id == classe.id,
-                Note.trimestre == trim
-            ).with_entities(Note.valeur).all()
-            vals = [n.valeur for n in notes_trim if n.valeur is not None]
-            moyennes_trim[trim] = round(sum(vals) / len(vals), 2) if vals else 0.0
-
-        # Moyenne annuelle classe
-        toutes_notes = Note.query.join(Eleve).filter(
-            Eleve.classe_id == classe.id
-        ).with_entities(Note.valeur).all()
-        vals_all = [n.valeur for n in toutes_notes if n.valeur is not None]
-        moy_annuelle = round(sum(vals_all) / len(vals_all), 2) if vals_all else 0.0
+        moyennes_trim = _moyennes_classe_par_trimestre(eleves, data['moy_eleve'])
+        moy_annuelle  = _moy([moy for _, moy in avec_notes])
 
         # Taux de réussite (moyenne >= 10)
-        eleves_reussis = 0
-        for eleve in eleves:
-            notes_eleve = Note.query.filter_by(eleve_id=eleve.id).with_entities(Note.valeur).all()
-            vals_e = [n.valeur for n in notes_eleve if n.valeur is not None]
-            if vals_e and (sum(vals_e) / len(vals_e)) >= 10:
-                eleves_reussis += 1
+        eleves_reussis = sum(1 for _, moy in avec_notes if moy >= 10)
+        taux_reussite  = round(eleves_reussis / len(eleves) * 100)
 
-        taux_reussite = round(eleves_reussis / len(eleves) * 100) if eleves else 0
-
-        # Matière la plus faible
-        mat_stats = []
-        for mat in matieres:
-            notes_mat = Note.query.filter_by(matiere_id=mat.id).with_entities(Note.valeur).all()
-            vals_m = [n.valeur for n in notes_mat if n.valeur is not None]
-            if vals_m:
-                mat_stats.append({
-                    'nom': mat.nom,
-                    'moyenne': round(sum(vals_m) / len(vals_m), 2)
-                })
-        mat_stats.sort(key=lambda x: x['moyenne'])
+        # Matière la plus faible / la plus forte
+        mat_stats = sorted(
+            ({'nom': m.nom, 'moyenne': round(data['moy_mat_all'][(classe.id, m.id)], 2)}
+             for m in matieres if (classe.id, m.id) in data['moy_mat_all']),
+            key=lambda x: x['moyenne'])
         mat_faible = mat_stats[0] if mat_stats else None
         mat_forte  = mat_stats[-1] if mat_stats else None
 
         # Top 3 élèves
-        eleves_moyennes = []
-        for eleve in eleves:
-            notes_e = Note.query.filter_by(eleve_id=eleve.id).with_entities(Note.valeur).all()
-            vals_e = [n.valeur for n in notes_e if n.valeur is not None]
-            moy_e = round(sum(vals_e) / len(vals_e), 2) if vals_e else 0.0
-            eleves_moyennes.append({'eleve': eleve, 'moyenne': moy_e})
-        eleves_moyennes.sort(key=lambda x: x['moyenne'], reverse=True)
+        top3 = [{'eleve': e, 'moyenne': moy}
+                for e, moy in sorted(avec_notes, key=lambda x: x[1], reverse=True)[:3]]
 
         stats_classes.append({
             'classe': classe,
@@ -124,14 +184,14 @@ def dashboard_analytics():
             'eleves_reussis': eleves_reussis,
             'mat_faible': mat_faible,
             'mat_forte': mat_forte,
-            'top3': eleves_moyennes[:3],
+            'top3': top3,
             'mat_stats': mat_stats,
         })
 
     # Stats globales école
-    total_eleves   = sum(s['nb_eleves'] for s in stats_classes)
-    total_reussis  = sum(s['eleves_reussis'] for s in stats_classes)
-    taux_global    = round(total_reussis / total_eleves * 100) if total_eleves else 0
+    total_eleves  = sum(s['nb_eleves'] for s in stats_classes)
+    total_reussis = sum(s['eleves_reussis'] for s in stats_classes)
+    taux_global   = round(total_reussis / total_eleves * 100) if total_eleves else 0
 
     moys_annuelles = [s['moy_annuelle'] for s in stats_classes if s['moy_annuelle'] > 0]
     moy_ecole      = round(sum(moys_annuelles) / len(moys_annuelles), 2) if moys_annuelles else 0.0
@@ -160,63 +220,42 @@ def analytics_classe(classe_id):
     if classe.ecole_id != ecole.id:
         abort(403)
 
-    eleves   = Eleve.query.filter_by(classe_id=classe.id).all()
-    matieres = Matiere.query.filter_by(classe_id=classe.id).all()
+    data     = _charger_stats([classe.id])
+    eleves   = data['eleves'].get(classe.id, [])
+    matieres = data['matieres'].get(classe.id, [])
 
     # Progression de chaque élève sur les 3 trimestres
     eleves_data = []
     for eleve in eleves:
-        trim_moyennes = {}
-        for trim in ['T1', 'T2', 'T3']:
-            notes = Note.query.filter_by(eleve_id=eleve.id, trimestre=trim).with_entities(Note.valeur).all()
-            vals  = [n.valeur for n in notes if n.valeur is not None]
-            trim_moyennes[trim] = round(sum(vals) / len(vals), 2) if vals else None
-
-        notes_all = Note.query.filter_by(eleve_id=eleve.id).with_entities(Note.valeur).all()
-        vals_all  = [n.valeur for n in notes_all if n.valeur is not None]
-        moy_ann   = round(sum(vals_all) / len(vals_all), 2) if vals_all else 0.0
-
+        trims   = data['moy_eleve'].get(eleve.id, {})
+        moy_ann = _moy_annuelle(trims)
         eleves_data.append({
             'eleve': eleve,
-            'T1': trim_moyennes['T1'],
-            'T2': trim_moyennes['T2'],
-            'T3': trim_moyennes['T3'],
+            'T1': round(trims['T1'], 2) if 'T1' in trims else None,
+            'T2': round(trims['T2'], 2) if 'T2' in trims else None,
+            'T3': round(trims['T3'], 2) if 'T3' in trims else None,
             'moy_ann': moy_ann,
             'mention': _mention(moy_ann),
             'admis': moy_ann >= 10,
         })
     eleves_data.sort(key=lambda x: x['moy_ann'], reverse=True)
 
-    # Stats par matière
+    # Stats par matière (élèves de CETTE classe uniquement)
     matieres_stats = []
     for mat in matieres:
-        trim_moys = {}
-        for trim in ['T1', 'T2', 'T3']:
-            notes = Note.query.filter_by(matiere_id=mat.id, trimestre=trim).with_entities(Note.valeur).all()
-            vals  = [n.valeur for n in notes if n.valeur is not None]
-            trim_moys[trim] = round(sum(vals) / len(vals), 2) if vals else 0.0
-
-        notes_all = Note.query.filter_by(matiere_id=mat.id).with_entities(Note.valeur).all()
-        vals_all  = [n.valeur for n in notes_all if n.valeur is not None]
-        moy_mat   = round(sum(vals_all) / len(vals_all), 2) if vals_all else 0.0
-
+        cle   = (classe.id, mat.id)
+        trims = data['moy_mat_trim'].get(cle, {})
         matieres_stats.append({
             'matiere': mat,
-            'T1': trim_moys['T1'],
-            'T2': trim_moys['T2'],
-            'T3': trim_moys['T3'],
-            'moyenne': moy_mat,
+            'T1': round(trims.get('T1', 0.0), 2),
+            'T2': round(trims.get('T2', 0.0), 2),
+            'T3': round(trims.get('T3', 0.0), 2),
+            'moyenne': round(data['moy_mat_all'].get(cle, 0.0), 2),
         })
     matieres_stats.sort(key=lambda x: x['moyenne'])
 
     # Moyennes de la classe par trimestre
-    class_trim = {}
-    for trim in ['T1', 'T2', 'T3']:
-        notes = Note.query.join(Eleve).filter(
-            Eleve.classe_id == classe.id, Note.trimestre == trim
-        ).with_entities(Note.valeur).all()
-        vals = [n.valeur for n in notes if n.valeur is not None]
-        class_trim[trim] = round(sum(vals) / len(vals), 2) if vals else 0.0
+    class_trim = _moyennes_classe_par_trimestre(eleves, data['moy_eleve'])
 
     nb_admis  = sum(1 for e in eleves_data if e['admis'])
     nb_recale = len(eleves_data) - nb_admis
@@ -241,8 +280,8 @@ def analytics_classe(classe_id):
 def carte_scolaire(eleve_id):
     ecole  = get_ecole()
     eleve  = Eleve.query.get_or_404(eleve_id)
-    classe = Classe.query.get(eleve.classe_id)
-    if classe.ecole_id != ecole.id:
+    classe = db.session.get(Classe, eleve.classe_id)
+    if not classe or classe.ecole_id != ecole.id:
         abort(403)
 
     template = 'carte_scolaire_ar.html' if is_arabe(ecole) else 'carte_scolaire.html'
@@ -257,7 +296,7 @@ def cartes_classe(classe_id):
     classe = Classe.query.get_or_404(classe_id)
     if classe.ecole_id != ecole.id:
         abort(403)
-    eleves = Eleve.query.filter_by(classe_id=classe.id).order_by(Eleve.nom).all()
+    eleves = Eleve.query.filter_by(classe_id=classe.id, archive=False).order_by(Eleve.nom).all()
 
     template = 'cartes_classe_ar.html' if is_arabe(ecole) else 'cartes_classe.html'
     return render_template(template, ecole=ecole, classe=classe, eleves=eleves)
@@ -272,33 +311,26 @@ def cartes_classe(classe_id):
 def rapport_annuel():
     ecole   = get_ecole()
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
+    data    = _charger_stats([c.id for c in classes])
 
     rapport_classes = []
 
     for classe in classes:
-        eleves   = Eleve.query.filter_by(classe_id=classe.id).all()
-        matieres = Matiere.query.filter_by(classe_id=classe.id).all()
+        eleves   = data['eleves'].get(classe.id, [])
+        matieres = data['matieres'].get(classe.id, [])
         if not eleves:
             continue
 
         eleves_resultats = []
         for eleve in eleves:
-            notes_all = Note.query.filter_by(eleve_id=eleve.id).with_entities(Note.valeur).all()
-            vals = [n.valeur for n in notes_all if n.valeur is not None]
-            moy  = round(sum(vals) / len(vals), 2) if vals else 0.0
-
-            trim_moys = {}
-            for trim in ['T1', 'T2', 'T3']:
-                notes_t = Note.query.filter_by(eleve_id=eleve.id, trimestre=trim).with_entities(Note.valeur).all()
-                vals_t  = [n.valeur for n in notes_t if n.valeur is not None]
-                trim_moys[trim] = round(sum(vals_t) / len(vals_t), 2) if vals_t else 0.0
-
+            trims = data['moy_eleve'].get(eleve.id, {})
+            moy   = _moy_annuelle(trims)
             eleves_resultats.append({
                 'eleve': eleve,
                 'moyenne': moy,
-                'T1': trim_moys['T1'],
-                'T2': trim_moys['T2'],
-                'T3': trim_moys['T3'],
+                'T1': round(trims.get('T1', 0.0), 2),
+                'T2': round(trims.get('T2', 0.0), 2),
+                'T3': round(trims.get('T3', 0.0), 2),
                 'mention': _mention(moy),
                 'admis': moy >= 10,
             })
@@ -308,24 +340,19 @@ def rapport_annuel():
         for i, er in enumerate(eleves_resultats):
             er['rang'] = i + 1
 
-        nb_admis    = sum(1 for e in eleves_resultats if e['admis'])
-        nb_recales  = len(eleves_resultats) - nb_admis
-        taux        = round(nb_admis / len(eleves_resultats) * 100) if eleves_resultats else 0
+        nb_admis   = sum(1 for e in eleves_resultats if e['admis'])
+        nb_recales = len(eleves_resultats) - nb_admis
+        taux       = round(nb_admis / len(eleves_resultats) * 100) if eleves_resultats else 0
 
         # Moy classe
         moys = [e['moyenne'] for e in eleves_resultats if e['moyenne'] > 0]
         moy_classe = round(sum(moys) / len(moys), 2) if moys else 0.0
 
-        # Meilleures / moins bonnes matières
-        matieres_bilan = []
-        for mat in matieres:
-            notes_mat = Note.query.filter_by(matiere_id=mat.id).with_entities(Note.valeur).all()
-            vals_m = [n.valeur for n in notes_mat if n.valeur is not None]
-            matieres_bilan.append({
-                'nom': mat.nom,
-                'moyenne': round(sum(vals_m) / len(vals_m), 2) if vals_m else 0.0
-            })
-        matieres_bilan.sort(key=lambda x: x['moyenne'], reverse=True)
+        # Meilleures / moins bonnes matières (élèves de CETTE classe uniquement)
+        matieres_bilan = sorted(
+            ({'nom': m.nom, 'moyenne': round(data['moy_mat_all'].get((classe.id, m.id), 0.0), 2)}
+             for m in matieres),
+            key=lambda x: x['moyenne'], reverse=True)
 
         rapport_classes.append({
             'classe': classe,
@@ -340,11 +367,11 @@ def rapport_annuel():
         })
 
     # Stats globales école
-    total_eleves  = sum(r['nb_eleves'] for r in rapport_classes)
-    total_admis   = sum(r['nb_admis']  for r in rapport_classes)
-    taux_global   = round(total_admis / total_eleves * 100) if total_eleves else 0
-    moys_classes  = [r['moy_classe'] for r in rapport_classes if r['moy_classe'] > 0]
-    moy_generale  = round(sum(moys_classes) / len(moys_classes), 2) if moys_classes else 0.0
+    total_eleves = sum(r['nb_eleves'] for r in rapport_classes)
+    total_admis  = sum(r['nb_admis']  for r in rapport_classes)
+    taux_global  = round(total_admis / total_eleves * 100) if total_eleves else 0
+    moys_classes = [r['moy_classe'] for r in rapport_classes if r['moy_classe'] > 0]
+    moy_generale = round(sum(moys_classes) / len(moys_classes), 2) if moys_classes else 0.0
 
     template = 'rapport_annuel_ar.html' if is_arabe(ecole) else 'rapport_annuel.html'
     return render_template(template,

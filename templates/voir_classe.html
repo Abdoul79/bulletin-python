@@ -220,6 +220,7 @@
 
         .action-icon.abs  { background: rgba(220,38,38,0.08); color: #991b1b; }
         .action-icon.card { background: rgba(99,102,241,0.1);  color: #4f46e5; }
+        .action-icon.stat { background: rgba(39,174,96,0.1); color: #1a6b3c; }
 
 
     </style>
@@ -333,6 +334,33 @@
             <div class="action-sub">Par trimestre</div>
         </a>
 
+        
+
+        <!-- Paiements -->
+        <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.25s">
+            <div class="action-icon pay"><i class="bi bi-cash-coin"></i></div>
+            <div class="action-label">Paiements</div>
+            <div class="action-sub">Scolarité &amp; reçus</div>
+        </a>
+
+        <a href="{{ url_for('analytics.cartes_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.3s">
+            <div class="action-icon card"><i class="bi bi-credit-card-fill"></i></div>
+            <div class="action-label">Cartes scolaires</div>
+            <div class="action-sub">Générer et imprimer</div>
+        </a>
+
+        <a href="{{ url_for('absences.feuille_absences', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.35s">
+                <div class="action-icon abs"><i class="bi bi-clipboard2-check-fill"></i></div>
+                <div class="action-label">Absences</div>
+                <div class="action-sub">Feuille d'appel</div>
+        </a>
+
+        <a href="{{ url_for('analytics.analytics_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.4s">
+               <div class="action-icon stat"><i class="bi bi-graph-up-arrow"></i></div>
+               <div class="action-label">Statistiques</div>
+               <div class="action-sub">Moyennes &amp; classement</div>
+        </a>
+
         <!-- Bulletins dropdown -->
         <div class="action-card dropdown-wrapper" style="animation-delay:0.2s" id="bulletinCard" onclick="toggleBulletinDropdown(event)">
             <div class="action-icon blue"><i class="bi bi-printer-fill"></i></div>
@@ -362,27 +390,6 @@
                 </button>
             </div>
         </div>
-
-        <!-- Paiements -->
-        <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.25s">
-            <div class="action-icon pay"><i class="bi bi-cash-coin"></i></div>
-            <div class="action-label">Paiements</div>
-            <div class="action-sub">Scolarité &amp; reçus</div>
-        </a>
-
-        <a href="{{ url_for('analytics.cartes_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.3s">
-            <div class="action-icon card"><i class="bi bi-credit-card-fill"></i></div>
-            <div class="action-label">Cartes scolaires</div>
-            <div class="action-sub">Générer et imprimer</div>
-        </a>
-
-        <a href="{{ url_for('absences.feuille_absences', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.35s">
-                <div class="action-icon abs"><i class="bi bi-clipboard2-check-fill"></i></div>
-                <div class="action-label">Absences</div>
-                <div class="action-sub">Feuille d'appel</div>
-        </a>
-
-        
     
     </div>
 

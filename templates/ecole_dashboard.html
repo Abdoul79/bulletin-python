@@ -623,6 +623,8 @@
                    <i class="bi bi-archive"></i> Archives
                 </a>
 
+                
+
                 <a href="{{ url_for('main.changer_mot_de_passe') }}" class="dropdown-item">
                     <i class="bi bi-key"></i> Changer le mot de passe
                 </a>
@@ -714,6 +716,11 @@
         <a href="{{ url_for('classe.add_classe') }}" class="btn-add">
             <span>Nouvelle classe</span>
             <span class="icon"><i class="bi bi-plus"></i></span>
+        </a>
+
+        <a href="{{ url_for('analytics.dashboard_analytics') }}" class="btn-add" style="background:transparent;color:var(--ink);">
+            <span>Statistiques</span>
+            <span class="icon"><i class="bi bi-bar-chart-line"></i></span>
         </a>
 
     </div>
