@@ -178,6 +178,9 @@
         .icon-carte { background: rgba(99,102,241,0.12); color: #4f46e5; }
         .action-card.cartes:hover { border-color: #4f46e5; }
         .action-icon.abs { background: rgba(220,38,38,0.08); color: #991b1b; }
+
+        .icon-stat { background: rgba(39,174,96,0.1); color: #1a6b3c; }
+        .action-card.stats:hover { border-color: rgba(39,174,96,0.4); box-shadow: 0 12px 32px rgba(39,174,96,0.08); }
     </style>
 </head>
 <body>
@@ -301,6 +304,12 @@
         <a href="{{ url_for('analytics.cartes_classe', classe_id=classe.id) }}" class="action-card cartes">
             <div class="action-icon-wrap icon-carte"><i class="bi bi-person-badge-fill"></i></div>
             <span class="action-label">البطاقات المدرسية</span>
+        </a>
+
+        {# ── الإحصائيات ── #}
+        <a href="{{ url_for('analytics.analytics_classe', classe_id=classe.id) }}" class="action-card stats">
+              <div class="action-icon-wrap icon-stat"><i class="bi bi-graph-up-arrow"></i></div>
+             <span class="action-label">الإحصائيات</span>
         </a>
 
         {# ── ABSENCES ── #}
