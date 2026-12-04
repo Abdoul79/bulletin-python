@@ -22,9 +22,11 @@ Nécessite le modèle LoginAttempt (voir models_login_attempt.py).
 """
 import ipaddress
 import math
+import random
 from datetime import datetime, timedelta
 
 from flask import request
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from models import db, LoginAttempt
@@ -73,6 +75,8 @@ def enregistrer_echec(_deja_reessaye=False):
     fiche = _fiche(ip)
 
     if fiche is None:
+        if random.random() < 0.05:      # ménage occasionnel de la table
+            nettoyer()
         fiche = LoginAttempt(ip=ip, echecs=0)
         db.session.add(fiche)
     else:
@@ -99,9 +103,69 @@ def enregistrer_echec(_deja_reessaye=False):
     return max(0, MAX_ECHECS - fiche.echecs)
 
 
+# ── Administration : voir et débloquer les IP ───────────────────────────────
+
+def _minutes(fin, maintenant):
+    return max(1, math.ceil((fin - maintenant).total_seconds() / 60))
+
+
+def _vue(fiche, maintenant):
+    bloquee = bool(fiche.bloque_jusqua and fiche.bloque_jusqua > maintenant)
+    return {
+        'ip': fiche.ip,
+        'echecs': fiche.echecs,
+        'derniere': fiche.derniere_tentative,
+        'fin': fiche.bloque_jusqua if bloquee else None,
+        'minutes': _minutes(fiche.bloque_jusqua, maintenant) if bloquee else 0,
+    }
+
+
+def ips_bloquees():
+    """IP actuellement bloquées (la plus récente en premier)."""
+    maintenant = datetime.utcnow()
+    fiches = (LoginAttempt.query
+              .filter(LoginAttempt.bloque_jusqua > maintenant)
+              .order_by(LoginAttempt.bloque_jusqua.desc()).all())
+    return [_vue(f, maintenant) for f in fiches]
+
+
+def ips_surveillees():
+    """IP avec des échecs récents (moins d'1 h) mais pas encore bloquées."""
+    maintenant = datetime.utcnow()
+    fiches = (LoginAttempt.query
+              .filter(LoginAttempt.echecs > 0,
+                      LoginAttempt.derniere_tentative > maintenant - DUREE_BLOCAGE,
+                      or_(LoginAttempt.bloque_jusqua.is_(None),
+                          LoginAttempt.bloque_jusqua <= maintenant))
+              .order_by(LoginAttempt.derniere_tentative.desc()).all())
+    return [_vue(f, maintenant) for f in fiches]
+
+
 def debloquer_ip(ip):
-    """Pour un usage admin : débloque manuellement une IP."""
-    fiche = _fiche(ip)
+    """Débloque une IP et remet son compteur à zéro. Retourne True si elle existait."""
+    fiche = _fiche((ip or '').strip()[:64])
     if fiche:
         db.session.delete(fiche)
         db.session.commit()
+        return True
+    return False
+
+
+def debloquer_tout():
+    """Débloque toutes les IP actuellement bloquées. Retourne leur nombre."""
+    n = (LoginAttempt.query
+         .filter(LoginAttempt.bloque_jusqua > datetime.utcnow())
+         .delete(synchronize_session=False))
+    db.session.commit()
+    return n
+
+
+def nettoyer():
+    """Supprime les fiches inactives depuis plus de 24 h (la table reste petite)."""
+    maintenant = datetime.utcnow()
+    (LoginAttempt.query
+     .filter(LoginAttempt.derniere_tentative < maintenant - timedelta(days=1),
+             or_(LoginAttempt.bloque_jusqua.is_(None),
+                 LoginAttempt.bloque_jusqua <= maintenant))
+     .delete(synchronize_session=False))
+    db.session.commit()
