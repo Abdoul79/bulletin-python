@@ -13,13 +13,17 @@ from models import db, migrate
 from i18n import init_babel, get_current_language, get_available_languages
 from translations_manual import t
 from security import init_security, apply_route_limits, is_production as _est_production
-
+from login_guard import init_ip_ban
 
 # ======================================
-# SESSION
+# SESSION / PROXY
 # ======================================
 # Le délai d'inactivité (SESSION_TIMEOUT_MINUTES, 60 par défaut), la durée maximale,
-# les cookies et le ProxyFix sont gérés par security.py.
+# les cookies et le ProxyFix sont gérés par security.py (init_security).
+# ⚠️ Ne PAS ajouter de ProxyFix ici : il ne doit être appliqué qu'une seule fois.
+#    Il est actif en production (Railway) ou si TRUST_PROXY=1.
+#    C'est lui qui donne la vraie IP du visiteur (request.remote_addr), utilisée par
+#    le blocage des connexions (login_guard.py) et par le rate limiting.
 
 # Pages accessibles sans contrôle de session.
 # ⚠️ 'auth.register_ecole' (page ADMIN) n'est volontairement plus dans cette liste :
@@ -119,6 +123,9 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
+    # ── IP bannies par l'admin : refusées sur tout le site (avant tout le reste) ──
+    init_ip_ban(app)
+
     # ── Sécurité : cookies, CSRF, en-têtes, ProxyFix, timeout de session ──
     # (avant l'enregistrement des blueprints)
     init_security(app, public_endpoints=PUBLIC_ENDPOINTS)
@@ -166,6 +173,8 @@ def create_app():
 
     # ── Création des tables manquantes ──
     # (n'ajoute JAMAIS de colonnes à une table existante → utiliser flask db / SQL)
+    # Crée notamment la table login_attempt (blocage des connexions par IP)
+    # si le modèle LoginAttempt est défini dans models.py.
     with app.app_context():
         try:
             db.create_all()
@@ -212,4 +221,3 @@ if __name__ == '__main__':
     debug = not _est_production()
     print("🚀 Application démarrée sur http://127.0.0.1:5000")
     app.run(host='127.0.0.1', debug=debug)
-
