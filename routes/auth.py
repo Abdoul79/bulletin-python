@@ -231,18 +231,6 @@ def admin_settings():
     return render_template('admin_settings.html', whatsapp_number=whatsapp_number)
 
 
-@auth_bp.route('/admin/ips-bloquees')
-def admin_ips_bloquees():
-    """Écran admin : IP bloquées après 3 échecs de connexion"""
-    if not is_admin_logged_in():
-        flash("⚠️ Accès réservé aux administrateurs.", "warning")
-        return redirect(url_for('auth.admin_login'))
-
-    return render_template('admin_ips_bloquees.html',
-                           bloquees=ips_bloquees(),
-                           surveillees=ips_surveillees(),
-                           mon_ip=ip_client())
-
 
 @auth_bp.route('/admin/debloquer_ip', methods=['POST'])
 def admin_debloquer_ip():
@@ -271,6 +259,11 @@ def admin_debloquer_tout():
     security_log('admin_ips_debloquees', nombre=n)
     flash(f"✅ {n} adresse(s) débloquée(s).", "success")
     return redirect(url_for('auth.admin_ips_bloquees'))
+
+
+
+
+
 
 @auth_bp.route('/admin/edit_ecole', methods=['POST'])
 def admin_edit_ecole():
