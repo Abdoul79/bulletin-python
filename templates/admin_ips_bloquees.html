@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IP bloquées — Administration EduBulletin</title>
+    <title>Sécurité des connexions — Administration EduBulletin</title>
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -25,7 +25,7 @@
         .btn-nav:hover { border-color:var(--ink); color:var(--ink); }
         .btn-nav.logout:hover { border-color:var(--rust); color:var(--rust); }
 
-        .page-content { position:relative; z-index:1; padding:40px; max-width:960px; margin:0 auto; }
+        .page-content { position:relative; z-index:1; padding:40px; max-width:1040px; margin:0 auto; }
 
         .flash-msg { padding:14px 18px; border-radius:14px; font-size:.88rem; margin-bottom:16px; display:flex; align-items:center; gap:10px; }
         .flash-success { background:rgba(39,174,96,0.08); border:1px solid rgba(39,174,96,0.2); color:var(--ok); }
@@ -40,41 +40,60 @@
         .hero h1 { font-family:'DM Serif Display',serif; font-size:2.2rem; color:#e8edf2; line-height:1.2; margin-bottom:8px; }
         .hero h1 em { font-style:italic; color:var(--gold-light); }
         .hero-sub { color:#8793a3; font-size:.9rem; max-width:520px; line-height:1.6; }
-        .hero-count { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:16px 24px; text-align:center; }
-        .hero-count b { display:block; font-size:2rem; font-weight:800; color:#e8edf2; line-height:1; }
-        .hero-count span { font-size:.72rem; color:#8793a3; font-weight:600; }
+        .hero-counts { display:flex; gap:12px; flex-wrap:wrap; }
+        .hero-count { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:14px 22px; text-align:center; min-width:96px; }
+        .hero-count b { display:block; font-size:1.8rem; font-weight:800; color:#e8edf2; line-height:1; }
+        .hero-count span { font-size:.7rem; color:#8793a3; font-weight:600; }
 
-        .my-ip { display:flex; align-items:center; gap:10px; background:white; border:1px solid var(--border); border-radius:14px; padding:12px 18px; margin-bottom:24px; font-size:.85rem; color:var(--text-muted); }
+        .my-ip { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:white; border:1px solid var(--border); border-radius:14px; padding:12px 18px; margin-bottom:24px; font-size:.85rem; color:var(--text-muted); }
         .my-ip code { background:var(--mist); color:var(--ink); padding:3px 10px; border-radius:8px; font-weight:700; font-size:.82rem; }
 
         .panel { background:white; border:1px solid var(--border); border-radius:24px; overflow:hidden; margin-bottom:28px; }
         .panel-head { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
         .panel-title { font-family:'DM Serif Display',serif; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
+        .panel-hint { font-size:.78rem; color:var(--text-muted); padding:12px 24px 0; line-height:1.6; }
         .pill { background:var(--ink); color:var(--gold); padding:3px 11px; border-radius:50px; font-family:'DM Sans',sans-serif; font-size:.72rem; font-weight:700; }
         .btn-all { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; background:rgba(196,98,45,0.08); border:1.5px solid rgba(196,98,45,0.25); border-radius:50px; color:var(--rust); font-family:inherit; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .2s; }
         .btn-all:hover { background:var(--rust); color:white; }
 
+        /* Formulaire de bannissement */
+        .ban-form { display:grid; grid-template-columns:1.2fr 1.4fr .8fr auto; gap:12px; padding:20px 24px; align-items:end; }
+        .ban-form label { display:block; font-size:.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:6px; }
+        .ban-form input, .ban-form select { width:100%; background:#f8f9fb; border:1.5px solid #e8edf2; border-radius:10px; padding:11px 13px; font-family:inherit; font-size:.88rem; color:var(--ink); outline:none; }
+        .ban-form input:focus, .ban-form select:focus { border-color:var(--gold); background:white; }
+        .btn-ban-main { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 20px; background:var(--rust); color:white; border:none; border-radius:10px; font-family:inherit; font-size:.85rem; font-weight:700; cursor:pointer; transition:all .2s; white-space:nowrap; }
+        .btn-ban-main:hover { background:#a8501f; transform:translateY(-1px); }
+
         .table-wrap { overflow-x:auto; }
-        table { width:100%; border-collapse:collapse; font-size:.87rem; }
-        th { text-align:left; padding:12px 20px; font-size:.72rem; font-weight:700; color:var(--text-muted); background:#faf8f3; border-bottom:1px solid var(--border); white-space:nowrap; text-transform:uppercase; letter-spacing:.4px; }
-        td { padding:14px 20px; border-bottom:1px solid var(--mist); vertical-align:middle; }
+        table { width:100%; border-collapse:collapse; font-size:.86rem; }
+        th { text-align:left; padding:12px 20px; font-size:.7rem; font-weight:700; color:var(--text-muted); background:#faf8f3; border-bottom:1px solid var(--border); white-space:nowrap; text-transform:uppercase; letter-spacing:.4px; }
+        td { padding:12px 20px; border-bottom:1px solid var(--mist); vertical-align:middle; }
         tr:last-child td { border-bottom:none; }
         tbody tr:hover { background:rgba(201,168,76,0.04); }
-        .ip { font-family:ui-monospace,Consolas,monospace; font-weight:700; font-size:.85rem; word-break:break-all; }
-        .badge { display:inline-flex; align-items:center; gap:6px; padding:3px 11px; border-radius:50px; font-size:.74rem; font-weight:700; white-space:nowrap; }
+        .ip { font-family:ui-monospace,Consolas,monospace; font-weight:700; font-size:.84rem; word-break:break-all; }
+        .me { font-family:'DM Sans',sans-serif; font-size:.65rem; background:var(--gold); color:var(--ink); padding:1px 7px; border-radius:50px; margin-left:6px; vertical-align:middle; }
+        .badge { display:inline-flex; align-items:center; gap:6px; padding:3px 11px; border-radius:50px; font-size:.73rem; font-weight:700; white-space:nowrap; }
         .badge.bloque { background:rgba(220,38,38,0.08); color:#991b1b; }
         .badge.surveille { background:rgba(201,168,76,0.14); color:#7a5c10; }
+        .badge.banni { background:var(--ink); color:var(--gold); }
+        .badge.ok { background:rgba(34,139,34,0.1); color:var(--ok); }
+        .badge.echec { background:rgba(255,140,0,0.12); color:#92400e; }
+        .badge.role { background:var(--mist); color:var(--ink); }
         .muted { color:var(--text-muted); font-size:.8rem; }
+        .email { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; }
         td.act { text-align:right; white-space:nowrap; }
-        .btn-unlock { display:inline-flex; align-items:center; gap:7px; padding:8px 14px; background:var(--ink); color:var(--gold); border:none; border-radius:10px; font-family:inherit; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .2s; }
-        .btn-unlock:hover { background:#1a2332; transform:translateY(-1px); }
-        .btn-unlock.light { background:var(--mist); color:var(--ink); }
-        .btn-unlock.light:hover { background:#dde3ea; }
+        .btn-sm { display:inline-flex; align-items:center; gap:6px; padding:7px 13px; border:none; border-radius:10px; font-family:inherit; font-size:.78rem; font-weight:700; cursor:pointer; transition:all .2s; }
+        .btn-sm:hover { transform:translateY(-1px); }
+        .btn-sm.unlock { background:var(--ink); color:var(--gold); }
+        .btn-sm.light  { background:var(--mist); color:var(--ink); }
+        .btn-sm.ban    { background:rgba(196,98,45,0.1); color:var(--rust); border:1.5px solid rgba(196,98,45,0.25); }
+        .btn-sm.ban:hover { background:var(--rust); color:white; }
 
-        .empty { padding:36px 24px; text-align:center; color:var(--text-muted); font-size:.88rem; }
-        .empty i { display:block; font-size:1.8rem; color:#c8d0da; margin-bottom:10px; }
+        .empty { padding:32px 24px; text-align:center; color:var(--text-muted); font-size:.88rem; }
+        .empty i { display:block; font-size:1.7rem; color:#c8d0da; margin-bottom:10px; }
         .note { font-size:.8rem; color:var(--text-muted); line-height:1.7; padding:0 4px; }
 
+        @media (max-width:760px) { .ban-form { grid-template-columns:1fr; } }
         @media (max-width:600px) { .navbar { padding:0 16px; } .page-content { padding:20px 16px; } .hero { padding:28px 22px; } .hero h1 { font-size:1.7rem; } .btn-nav span { display:none; } }
     </style>
 </head>
@@ -109,23 +128,168 @@
         <div class="hero-inner">
             <div>
                 <div class="hero-label"><i class="bi bi-shield-lock-fill"></i> Sécurité</div>
-                <h1>Connexions <em>bloquées</em></h1>
-                <p class="hero-sub">Une adresse IP est bloquée 1 heure après 3 mots de passe erronés. Quand une école vous appelle parce qu'elle ne peut plus se connecter, débloquez son IP ici.</p>
+                <h1>Sécurité des <em>connexions</em></h1>
+                <p class="hero-sub">Repérez les IP qui attaquent le système et bannissez-les : une IP bannie n'a plus accès à aucune page du site. Débloquez les écoles qui se sont trompées de mot de passe.</p>
             </div>
-            <div class="hero-count"><b>{{ bloquees|length }}</b><span>IP bloquée(s)</span></div>
+            <div class="hero-counts">
+                <div class="hero-count"><b>{{ bannies|length }}</b><span>IP bannie(s)</span></div>
+                <div class="hero-count"><b>{{ bloquees|length }}</b><span>IP bloquée(s)</span></div>
+                <div class="hero-count"><b>{{ suspectes|length }}</b><span>IP suspecte(s)</span></div>
+            </div>
         </div>
     </div>
 
     <div class="my-ip">
         <i class="bi bi-hdd-network" style="color:var(--gold);"></i>
         Votre adresse IP actuelle : <code>{{ mon_ip }}</code>
-        <span class="muted">— pour retrouver une école, demandez-lui son IP (recherchez « mon ip » sur Google) et comparez.</span>
+        <span class="muted">— vous ne pouvez pas la bannir. Pour retrouver une école, demandez-lui son IP (recherche « mon ip » sur Google).</span>
     </div>
 
-    <!-- IP bloquées -->
+    <!-- ═════ Bannir une IP ═════ -->
     <div class="panel">
         <div class="panel-head">
-            <div class="panel-title"><i class="bi bi-slash-circle" style="color:var(--rust);"></i> IP bloquées <span class="pill">{{ bloquees|length }}</span></div>
+            <div class="panel-title"><i class="bi bi-slash-circle-fill" style="color:var(--rust);"></i> Bannir une adresse IP</div>
+        </div>
+        <form method="POST" action="{{ url_for('auth.admin_bannir_ip') }}" class="ban-form">
+            <div>
+                <label for="ban_ip">Adresse IP</label>
+                <input type="text" id="ban_ip" name="ip" required placeholder="ex : 41.202.10.5" autocomplete="off" spellcheck="false">
+            </div>
+            <div>
+                <label for="ban_raison">Raison (facultatif)</label>
+                <input type="text" id="ban_raison" name="raison" maxlength="200" placeholder="ex : tentatives sur plusieurs comptes">
+            </div>
+            <div>
+                <label for="ban_duree">Durée</label>
+                <select id="ban_duree" name="duree">
+                    <option value="1h">1 heure</option>
+                    <option value="24h" selected>24 heures</option>
+                    <option value="7j">7 jours</option>
+                    <option value="permanent">Permanent</option>
+                </select>
+            </div>
+            <button type="submit" class="btn-ban-main"><i class="bi bi-ban"></i> Bannir</button>
+        </form>
+    </div>
+
+    <!-- ═════ IP bannies ═════ -->
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-ban" style="color:var(--rust);"></i> IP bannies <span class="pill">{{ bannies|length }}</span></div>
+        </div>
+        {% if bannies %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Adresse IP</th><th>Raison</th><th>Depuis (UTC)</th><th>Durée</th><th></th></tr></thead>
+                <tbody>
+                {% for b in bannies %}
+                    <tr>
+                        <td class="ip">{{ b.ip }}</td>
+                        <td class="muted">{{ b.raison or '—' }}</td>
+                        <td class="muted">{{ b.depuis.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>
+                            {% if b.permanent %}<span class="badge banni"><i class="bi bi-infinity"></i> permanent</span>
+                            {% else %}<span class="badge banni"><i class="bi bi-clock"></i> encore {{ (b.minutes // 60) ~ ' h' if b.minutes >= 120 else b.minutes ~ ' min' }}</span>{% endif %}
+                        </td>
+                        <td class="act">
+                            <form method="POST" action="{{ url_for('auth.admin_debannir_ip') }}" style="display:inline;">
+                                <input type="hidden" name="ip" value="{{ b.ip }}">
+                                <button type="submit" class="btn-sm unlock"><i class="bi bi-unlock-fill"></i> Retirer le bannissement</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty"><i class="bi bi-shield-check"></i>Aucune IP bannie.</div>
+        {% endif %}
+    </div>
+
+    <!-- ═════ IP suspectes ═════ -->
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-exclamation-triangle-fill" style="color:var(--gold);"></i> IP suspectes (dernières 24 h) <span class="pill">{{ suspectes|length }}</span></div>
+        </div>
+        <p class="panel-hint">IP avec au moins 5 échecs ou blocages sur 24 h. Si une même IP essaie plusieurs adresses e-mail différentes, c'est très probablement une attaque.</p>
+        {% if suspectes %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Adresse IP</th><th>Tentatives</th><th>E-mails essayés</th><th>Dernière (UTC)</th><th></th></tr></thead>
+                <tbody>
+                {% for s in suspectes %}
+                    <tr>
+                        <td class="ip">{{ s.ip }}{% if s.ip == mon_ip %}<span class="me">vous</span>{% endif %}</td>
+                        <td><span class="badge bloque">{{ s.tentatives }}</span></td>
+                        <td>{{ s.emails }}</td>
+                        <td class="muted">{{ s.derniere.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td class="act">
+                            {% if s.ip != mon_ip %}
+                            <form method="POST" action="{{ url_for('auth.admin_bannir_ip') }}" style="display:inline;" onsubmit="return confirm('Bannir {{ s.ip }} pendant 24 h ?');">
+                                <input type="hidden" name="ip" value="{{ s.ip }}">
+                                <input type="hidden" name="duree" value="24h">
+                                <input type="hidden" name="raison" value="Tentatives de connexion répétées ({{ s.tentatives }} en 24 h)">
+                                <button type="submit" class="btn-sm ban"><i class="bi bi-ban"></i> Bannir 24 h</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty"><i class="bi bi-shield-check"></i>Aucune IP suspecte.</div>
+        {% endif %}
+    </div>
+
+    <!-- ═════ Connexions récentes ═════ -->
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-person-lines-fill" style="color:var(--gold);"></i> Connexions récentes <span class="pill">{{ connexions|length }}</span></div>
+        </div>
+        <p class="panel-hint">Les 60 dernières tentatives (réussies, échouées ou refusées), toutes écoles, professeurs et admin confondus. Conservées 30 jours.</p>
+        {% if connexions %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Date (UTC)</th><th>Adresse IP</th><th>Type</th><th>E-mail saisi</th><th>Résultat</th><th></th></tr></thead>
+                <tbody>
+                {% for c in connexions %}
+                    <tr>
+                        <td class="muted">{{ c.date.strftime('%d/%m %H:%M:%S') }}</td>
+                        <td class="ip">{{ c.ip }}{% if c.ip == mon_ip %}<span class="me">vous</span>{% endif %}</td>
+                        <td><span class="badge role">{{ {'ecole': 'École', 'prof': 'Professeur', 'admin': 'Admin'}.get(c.role, c.role) }}</span></td>
+                        <td class="email" title="{{ c.email }}">{{ c.email or '—' }}</td>
+                        <td>
+                            {% if c.resultat == 'ok' %}<span class="badge ok"><i class="bi bi-check-circle-fill"></i> connecté</span>
+                            {% elif c.resultat == 'bloque' %}<span class="badge bloque"><i class="bi bi-slash-circle"></i> refusé (IP bloquée)</span>
+                            {% else %}<span class="badge echec"><i class="bi bi-x-circle"></i> échec</span>{% endif %}
+                        </td>
+                        <td class="act">
+                            {% if c.ip != mon_ip %}
+                            <form method="POST" action="{{ url_for('auth.admin_bannir_ip') }}" style="display:inline;" onsubmit="return confirm('Bannir {{ c.ip }} pendant 24 h ?');">
+                                <input type="hidden" name="ip" value="{{ c.ip }}">
+                                <input type="hidden" name="duree" value="24h">
+                                <input type="hidden" name="raison" value="Banni depuis le journal des connexions">
+                                <button type="submit" class="btn-sm ban"><i class="bi bi-ban"></i> Bannir</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty"><i class="bi bi-inbox"></i>Aucune connexion enregistrée pour l'instant.</div>
+        {% endif %}
+    </div>
+
+    <!-- ═════ Blocages automatiques ═════ -->
+    <div class="panel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="bi bi-slash-circle" style="color:var(--rust);"></i> Bloquées automatiquement (3 échecs) <span class="pill">{{ bloquees|length }}</span></div>
             {% if bloquees|length > 1 %}
             <form method="POST" action="{{ url_for('auth.admin_debloquer_tout') }}" onsubmit="return confirm('Débloquer les {{ bloquees|length }} adresses IP ?');">
                 <button type="submit" class="btn-all"><i class="bi bi-unlock"></i> Tout débloquer</button>
@@ -146,8 +310,16 @@
                         <td class="act">
                             <form method="POST" action="{{ url_for('auth.admin_debloquer_ip') }}" style="display:inline;">
                                 <input type="hidden" name="ip" value="{{ b.ip }}">
-                                <button type="submit" class="btn-unlock"><i class="bi bi-unlock-fill"></i> Débloquer</button>
+                                <button type="submit" class="btn-sm unlock"><i class="bi bi-unlock-fill"></i> Débloquer</button>
                             </form>
+                            {% if b.ip != mon_ip %}
+                            <form method="POST" action="{{ url_for('auth.admin_bannir_ip') }}" style="display:inline;" onsubmit="return confirm('Bannir {{ b.ip }} pendant 24 h ?');">
+                                <input type="hidden" name="ip" value="{{ b.ip }}">
+                                <input type="hidden" name="duree" value="24h">
+                                <input type="hidden" name="raison" value="Bloquée après 3 échecs puis bannie">
+                                <button type="submit" class="btn-sm ban"><i class="bi bi-ban"></i> Bannir</button>
+                            </form>
+                            {% endif %}
                         </td>
                     </tr>
                 {% endfor %}
@@ -159,7 +331,7 @@
         {% endif %}
     </div>
 
-    <!-- IP surveillées -->
+    <!-- ═════ Échecs récents ═════ -->
     <div class="panel">
         <div class="panel-head">
             <div class="panel-title"><i class="bi bi-eye" style="color:var(--gold);"></i> Échecs récents, pas encore bloquées <span class="pill">{{ surveillees|length }}</span></div>
@@ -178,7 +350,7 @@
                         <td class="act">
                             <form method="POST" action="{{ url_for('auth.admin_debloquer_ip') }}" style="display:inline;">
                                 <input type="hidden" name="ip" value="{{ s.ip }}">
-                                <button type="submit" class="btn-unlock light"><i class="bi bi-arrow-counterclockwise"></i> Remettre à zéro</button>
+                                <button type="submit" class="btn-sm light"><i class="bi bi-arrow-counterclockwise"></i> Remettre à zéro</button>
                             </form>
                         </td>
                     </tr>
@@ -193,8 +365,8 @@
 
     <p class="note">
         <i class="bi bi-info-circle"></i>
-        Les heures sont en UTC. Les fiches inactives depuis plus de 24 h sont supprimées automatiquement.
-        Plusieurs utilisateurs qui partagent une même connexion (wifi, réseau mobile) ont la même IP : la débloquer les débloque tous.
+        Les heures sont en UTC. Plusieurs utilisateurs qui partagent une même connexion (wifi, réseau mobile) ont la même IP :
+        la bannir les bannit tous. Un bannissement est pris en compte en 30 secondes au plus.
     </p>
 </div>
 </body>

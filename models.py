@@ -418,6 +418,7 @@ class BulletinVerification(db.Model):
     def __repr__(self):
         return f'<BulletinVerification {self.code[:8]}...>'
 
+
 class LoginAttempt(db.Model):
     """Échecs de connexion par adresse IP (blocage d'1h après 3 échecs)."""
     __tablename__ = 'login_attempt'
@@ -427,6 +428,30 @@ class LoginAttempt(db.Model):
     echecs = db.Column(db.Integer, nullable=False, default=0)
     derniere_tentative = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     bloque_jusqua = db.Column(db.DateTime, nullable=True)
+
+
+class ConnexionLog(db.Model):
+    """Journal des tentatives de connexion (école, professeur, admin). Conservé 30 jours."""
+    __tablename__ = 'connexion_log'
+
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    role = db.Column(db.String(10), nullable=False)       # 'ecole' | 'prof' | 'admin'
+    email = db.Column(db.String(254), nullable=False, default='')
+    resultat = db.Column(db.String(10), nullable=False)   # 'ok' | 'echec' | 'bloque'
+
+
+class IpBannie(db.Model):
+    """IP bannies manuellement par l'administrateur (tout le site leur est refusé)."""
+    __tablename__ = 'ip_bannie'
+
+    id = db.Column(db.Integer, primary_key=True)
+    ip = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    raison = db.Column(db.String(200), nullable=False, default='')
+    cree_le = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expire_le = db.Column(db.DateTime, nullable=True)     # None = permanent
+
 
 
     

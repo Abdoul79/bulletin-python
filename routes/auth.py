@@ -3,8 +3,10 @@ import os
 import re
 import secrets
 from datetime import datetime, timedelta
-from login_guard import (MAX_ECHECS, debloquer_ip, debloquer_tout, enregistrer_echec,
-                         ip_client, ips_bloquees, ips_surveillees, minutes_restantes)
+from login_guard import (MAX_ECHECS, bannir_ip, connexions_recentes, debannir_ip,
+                         debloquer_ip, debloquer_tout, enregistrer_echec, ip_client,
+                         ips_bannies, ips_bloquees, ips_suspectes, ips_surveillees,
+                         journaliser, minutes_restantes)
 
 from flask import (Blueprint, current_app, flash, redirect, render_template,
                    request, session, url_for)
@@ -586,6 +588,63 @@ def login():
                      f"البريد أو كلمة المرور غير صحيحة. تبقّى لك {restantes} محاولة."), "error")
 
     return render_template('login.html')
+
+
+
+_DUREES_BAN = {'1h': 1, '24h': 24, '7j': 168, 'permanent': None}
+@auth_bp.route('/admin/ips-bloquees')
+def admin_ips_bloquees():
+    """Écran admin : sécurité des connexions (journal, bannissements, blocages)"""
+    if not is_admin_logged_in():
+        flash("⚠️ Accès réservé aux administrateurs.", "warning")
+        return redirect(url_for('auth.admin_login'))
+
+    return render_template('admin_ips_bloquees.html',
+                           bannies=ips_bannies(),
+                           bloquees=ips_bloquees(),
+                           surveillees=ips_surveillees(),
+                           suspectes=ips_suspectes(),
+                           connexions=connexions_recentes(60),
+                           mon_ip=ip_client())
+
+
+@auth_bp.route('/admin/bannir_ip', methods=['POST'])
+def admin_bannir_ip():
+    """Bannit une adresse IP : tout le site lui est refusé"""
+    if not is_admin_logged_in():
+        flash("Accès réservé aux administrateurs", "error")
+        return redirect(url_for('auth.admin_login'))
+
+    duree = request.form.get('duree', '24h')
+    if duree not in _DUREES_BAN:
+        duree = '24h'
+    raison = clean_text(request.form.get('raison'), 200)
+
+    try:
+        cle = bannir_ip(request.form.get('ip'), raison, _DUREES_BAN[duree])
+    except ValueError as e:
+        flash(str(e), "error")
+    else:
+        security_log('admin_ip_bannie', ip_bannie=cle, duree=duree)
+        flash(f"🚫 L'adresse {cle} est bannie ({'permanent' if duree == 'permanent' else duree}).", "success")
+    return redirect(url_for('auth.admin_ips_bloquees'))
+
+
+@auth_bp.route('/admin/debannir_ip', methods=['POST'])
+def admin_debannir_ip():
+    """Retire le bannissement d'une adresse IP"""
+    if not is_admin_logged_in():
+        flash("Accès réservé aux administrateurs", "error")
+        return redirect(url_for('auth.admin_login'))
+
+    ip = clean_text(request.form.get('ip'), 64)
+    if debannir_ip(ip):
+        security_log('admin_ip_debannie', ip_debannie=ip)
+        flash(f"✅ Le bannissement de {ip} est retiré.", "success")
+    else:
+        flash("Adresse introuvable (déjà retirée ?).", "warning")
+    return redirect(url_for('auth.admin_ips_bloquees'))
+
 
 
 @auth_bp.route('/register', methods=['GET', 'POST'])
