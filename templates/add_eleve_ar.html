@@ -633,83 +633,97 @@
     });
 
     // ── Export PDF : liste des élèves ─────────────────────
-    // Le tableau est dessiné hors écran en RTL puis converti en image (html2canvas),
-    // ce qui conserve la forme correcte des lettres arabes. Le contenu est construit avec
-    // textContent (jamais innerHTML) : un nom contenant du HTML ne peut pas s'exécuter.
-    document.getElementById('exportPdf')?.addEventListener('click', async function () {
-        const btn = this;
-        const cn = btn.dataset.classe, an = btn.dataset.annee, nb = btn.dataset.total;
+    // ── Export PDF : liste des élèves ─────────────────────
+// Chaque page du PDF est dessinée séparément (hors écran, en RTL) puis convertie en image
+// avec html2canvas : aucune ligne n'est coupée entre deux pages, et la forme des lettres
+// arabes est conservée. Le contenu est construit avec textContent (jamais innerHTML).
+document.getElementById('exportPdf')?.addEventListener('click', async function () {
+    const btn = this;
+    const cn = btn.dataset.classe, an = btn.dataset.annee, nb = btn.dataset.total;
+    const ROWS_PER_PAGE = 18;   // ajustez selon vos besoins (15 à 20)
 
-        if (!window.jspdf || !window.html2canvas) {
-            alert('تعذر تحميل أدوات التصدير. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.');
-            return;
-        }
-        btn.disabled = true;
+    if (!window.jspdf || !window.html2canvas) {
+        alert('تعذر تحميل أدوات التصدير. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.');
+        return;
+    }
+    btn.disabled = true;
 
-        const mk = (tag, text, css) => {
-            const el = document.createElement(tag);
-            if (text !== undefined) el.textContent = text;
-            if (css) el.style.cssText = css;
-            return el;
-        };
+    const mk = (tag, text, css) => {
+        const el = document.createElement(tag);
+        if (text !== undefined) el.textContent = text;
+        if (css) el.style.cssText = css;
+        return el;
+    };
 
-        const wrap = mk('div', undefined,
-            "position:absolute;left:-9999px;top:0;width:1100px;padding:24px;background:#fff;" +
-            "color:#0d1117;direction:rtl;font-family:'Cairo','Tahoma',sans-serif;");
-        wrap.setAttribute('dir', 'rtl');
-
-        const head = mk('div', undefined, 'text-align:center;margin-bottom:18px;');
-        head.appendChild(mk('h2', 'قائمة التلاميذ', 'margin:0 0 6px;color:#0d1117;font-size:26px;'));
-        head.appendChild(mk('h3', cn, 'margin:0 0 6px;color:#c9a84c;font-size:20px;'));
-        head.appendChild(mk('p', 'السنة الدراسية: ' + an + ' • ' + nb + ' تلميذ', 'margin:0;color:#6b7685;font-size:14px;'));
-        wrap.appendChild(head);
-
-        const tbl = mk('table', undefined, 'width:100%;border-collapse:collapse;font-size:14px;');
-        const hr = mk('tr', undefined, 'background:#0d1117;color:#e8d5a3;');
-        ['#', 'الماتريكول', 'الاسم', 'العائلة', 'تاريخ الازدياد', 'الجنس', 'الأب / الولي', 'الهاتف']
-            .forEach(h => hr.appendChild(mk('th', h, 'padding:10px 8px;text-align:right;font-weight:700;')));
-        const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
-
-        const tb = mk('tbody');
-        document.querySelectorAll('#elevesTable tbody tr').forEach((tr, i) => {
-            const td = tr.querySelectorAll('td');
-            const row = mk('tr', undefined, 'background:' + (i % 2 === 0 ? '#f9f7f3' : '#ffffff') + ';');
-            const vals = [i + 1].concat([2, 3, 4, 5, 6, 7, 8].map(k => ((td[k] && td[k].textContent) || '').trim() || '—'));
-            vals.forEach(v => row.appendChild(mk('td', String(v), 'padding:9px 8px;border-bottom:1px solid #eee;text-align:right;')));
-            tb.appendChild(row);
-        });
-        tbl.appendChild(tb);
-        wrap.appendChild(tbl);
-        document.body.appendChild(wrap);
-
-        try {
-            if (document.fonts && document.fonts.ready) await document.fonts.ready;   // police Cairo chargée
-            const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-            const img = canvas.toDataURL('image/png');
-
-            const pdf = new jspdf.jsPDF('l', 'mm', 'a4');                               // paysage : 8 colonnes
-            const pageW = pdf.internal.pageSize.getWidth();
-            const pageH = pdf.internal.pageSize.getHeight();
-            const imgH = canvas.height * pageW / canvas.width;
-
-            let left = imgH, pos = 0;
-            pdf.addImage(img, 'PNG', 0, pos, pageW, imgH);
-            left -= pageH;
-            while (left > 0) {
-                pos = left - imgH;
-                pdf.addPage();
-                pdf.addImage(img, 'PNG', 0, pos, pageW, imgH);
-                left -= pageH;
-            }
-            pdf.save('تلاميذ_' + cn.replace(/[\\/:*?"<>|\s]+/g, '_') + '.pdf');
-        } catch (err) {
-            console.error(err);
-            alert('حدث خطأ أثناء إنشاء ملف PDF.');
-        } finally {
-            document.body.removeChild(wrap);
-            btn.disabled = false;
-        }
+    // Récupérer toutes les lignes du tableau
+    const rows = [];
+    document.querySelectorAll('#elevesTable tbody tr').forEach((tr, i) => {
+        const td = tr.querySelectorAll('td');
+        rows.push([i + 1].concat([2, 3, 4, 5, 6, 7, 8].map(k => ((td[k] && td[k].textContent) || '').trim() || '—')));
     });
+
+    const totalPages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+    const pdf = new jspdf.jsPDF('l', 'mm', 'a4');   // paysage : 8 colonnes
+    const pw = pdf.internal.pageSize.getWidth();
+    const ph = pdf.internal.pageSize.getHeight();
+
+    try {
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;   // police Cairo chargée
+
+        for (let p = 0; p < totalPages; p++) {
+            const wrap = mk('div', undefined,
+                "position:absolute;left:-9999px;top:0;width:1100px;padding:24px;background:#fff;" +
+                "color:#0d1117;direction:rtl;font-family:'Cairo','Tahoma',sans-serif;");
+            wrap.setAttribute('dir', 'rtl');
+
+            // Titre (répété sur chaque page)
+            const head = mk('div', undefined, 'text-align:center;margin-bottom:18px;');
+            head.appendChild(mk('h2', 'قائمة التلاميذ', 'margin:0 0 6px;color:#0d1117;font-size:26px;'));
+            head.appendChild(mk('h3', cn, 'margin:0 0 6px;color:#c9a84c;font-size:20px;'));
+            head.appendChild(mk('p',
+                'السنة الدراسية: ' + an + ' • ' + nb + ' تلميذ • الصفحة ' + (p + 1) + '/' + totalPages,
+                'margin:0;color:#6b7685;font-size:14px;'));
+            wrap.appendChild(head);
+
+            // Tableau (en-tête répété sur chaque page)
+            const tbl = mk('table', undefined, 'width:100%;border-collapse:collapse;font-size:14px;');
+            const hr = mk('tr', undefined, 'background:#0d1117;color:#e8d5a3;');
+            ['#', 'الماتريكول', 'الاسم', 'العائلة', 'تاريخ الازدياد', 'الجنس', 'الأب / الولي', 'الهاتف']
+                .forEach(h => hr.appendChild(mk('th', h, 'padding:10px 8px;text-align:right;font-weight:700;')));
+            const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
+
+            const tb = mk('tbody');
+            rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE).forEach((vals, i) => {
+                const row = mk('tr', undefined, 'background:' + (i % 2 === 0 ? '#f9f7f3' : '#ffffff') + ';');
+                vals.forEach(v => row.appendChild(mk('td', String(v), 'padding:9px 8px;border-bottom:1px solid #eee;text-align:right;')));
+                tb.appendChild(row);
+            });
+            tbl.appendChild(tb);
+            wrap.appendChild(tbl);
+            document.body.appendChild(wrap);
+
+            try {
+                const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+                const img = canvas.toDataURL('image/png');
+                let iw = pw;
+                let ih = canvas.height * pw / canvas.width;
+                // Si l'image dépasse la hauteur de la page, on la réduit pour tenir
+                if (ih > ph) { iw = pw * ph / ih; ih = ph; }
+                if (p > 0) pdf.addPage();
+                pdf.addImage(img, 'PNG', (pw - iw) / 2, 0, iw, ih);
+            } finally {
+                document.body.removeChild(wrap);
+            }
+        }
+
+        pdf.save('تلاميذ_' + cn.replace(/[\\/:*?"<>|\s]+/g, '_') + '.pdf');
+    } catch (err) {
+        console.error(err);
+        alert('حدث خطأ أثناء إنشاء ملف PDF.');
+    } finally {
+        btn.disabled = false;
+    }
+});
 </script>
 </body>
 </html>

@@ -483,42 +483,61 @@ document.getElementById('searchInput')?.addEventListener('input',function(){
 // ── Export PDF ──
 document.getElementById('exportPdf')?.addEventListener('click', async function () {
     const cn = this.dataset.classe, an = this.dataset.annee, nb = this.dataset.total;
+    const ROWS_PER_PAGE = 18;   // ajustez selon vos besoins (15 à 20)
+
     const mk = (tag, text, css) => { const el = document.createElement(tag);
         if (text !== undefined) el.textContent = text; if (css) el.style.cssText = css; return el; };
 
-    const wrap = mk('div', undefined, 'position:absolute;left:-9999px;top:0;width:1100px;padding:24px;background:#fff;font-family:Arial,sans-serif;');
-    const head = mk('div', undefined, 'text-align:center;margin-bottom:18px;');
-    head.appendChild(mk('h2', 'Liste des élèves', 'margin:0 0 6px;color:#0d1117;'));
-    head.appendChild(mk('h3', cn, 'margin:0 0 6px;color:#c9a84c;'));
-    head.appendChild(mk('p', 'Année ' + an + ' • ' + nb + ' élève(s)', 'margin:0;color:#6b7685;'));
-    wrap.appendChild(head);
-
-    const tbl = mk('table', undefined, 'width:100%;border-collapse:collapse;font-size:14px;');
-    const hr = mk('tr', undefined, 'background:#0d1117;color:white;');
-    ['#','Matricule','Prénom','Nom','Naissance','Sexe','Père','Tél.']
-        .forEach(h => hr.appendChild(mk('th', h, 'padding:10px;text-align:left;')));
-    const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
-    const tb = mk('tbody');
+    // Récupérer toutes les lignes du tableau
+    const rows = [];
     document.querySelectorAll('#elevesTable tbody tr').forEach((tr, i) => {
         const td = tr.querySelectorAll('td');
-        const row = mk('tr', undefined, 'background:' + (i % 2 === 0 ? '#f9f7f3' : '#fff') + ';');
-        [i + 1].concat([2,3,4,5,6,7,8].map(k => ((td[k] && td[k].textContent) || '').trim() || '–'))
-            .forEach(v => row.appendChild(mk('td', String(v), 'padding:9px 10px;border-bottom:1px solid #eee;')));
-        tb.appendChild(row);
+        rows.push([i + 1].concat([2,3,4,5,6,7,8].map(k => ((td[k] && td[k].textContent) || '').trim() || '–')));
     });
-    tbl.appendChild(tb); wrap.appendChild(tbl); document.body.appendChild(wrap);
 
-    try {
-        const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff' });
-        const img = canvas.toDataURL('image/png');
-        const pdf = new jspdf.jsPDF('l', 'mm', 'a4');
-        const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
-        const ih = canvas.height * pw / canvas.width;
-        let left = ih, pos = 0;
-        pdf.addImage(img, 'PNG', 0, pos, pw, ih); left -= ph;
-        while (left > 0) { pos = left - ih; pdf.addPage(); pdf.addImage(img, 'PNG', 0, pos, pw, ih); left -= ph; }
-        pdf.save('eleves_' + cn.replace(/[\\/:*?"<>|\s]+/g, '_') + '.pdf');
-    } finally { document.body.removeChild(wrap); }
+    const totalPages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+    const pdf = new jspdf.jsPDF('l', 'mm', 'a4');
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+
+    for (let p = 0; p < totalPages; p++) {
+        const wrap = mk('div', undefined, 'position:absolute;left:-9999px;top:0;width:1100px;padding:24px;background:#fff;font-family:Arial,sans-serif;');
+
+        // Titre (répété sur chaque page)
+        const head = mk('div', undefined, 'text-align:center;margin-bottom:18px;');
+        head.appendChild(mk('h2', 'Liste des élèves', 'margin:0 0 6px;color:#0d1117;'));
+        head.appendChild(mk('h3', cn, 'margin:0 0 6px;color:#c9a84c;'));
+        head.appendChild(mk('p', 'Année ' + an + ' • ' + nb + ' élève(s) • Page ' + (p + 1) + '/' + totalPages, 'margin:0;color:#6b7685;'));
+        wrap.appendChild(head);
+
+        // Tableau (en-tête répété sur chaque page)
+        const tbl = mk('table', undefined, 'width:100%;border-collapse:collapse;font-size:14px;');
+        const hr = mk('tr', undefined, 'background:#0d1117;color:white;');
+        ['#','Matricule','Prénom','Nom','Naissance','Sexe','Père','Tél.']
+            .forEach(h => hr.appendChild(mk('th', h, 'padding:10px;text-align:left;')));
+        const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
+
+        const tb = mk('tbody');
+        rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE).forEach((vals, i) => {
+            const row = mk('tr', undefined, 'background:' + (i % 2 === 0 ? '#f9f7f3' : '#fff') + ';');
+            vals.forEach(v => row.appendChild(mk('td', String(v), 'padding:9px 10px;border-bottom:1px solid #eee;')));
+            tb.appendChild(row);
+        });
+        tbl.appendChild(tb); wrap.appendChild(tbl);
+        document.body.appendChild(wrap);
+
+        try {
+            const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff' });
+            const img = canvas.toDataURL('image/png');
+            let ih = canvas.height * pw / canvas.width;
+            let iw = pw;
+            // Si l'image dépasse la hauteur de la page, on la réduit pour tenir
+            if (ih > ph) { iw = pw * ph / ih; ih = ph; }
+            if (p > 0) pdf.addPage();
+            pdf.addImage(img, 'PNG', (pw - iw) / 2, 0, iw, ih);
+        } finally { document.body.removeChild(wrap); }
+    }
+
+    pdf.save('eleves_' + cn.replace(/[\\/:*?"<>|\s]+/g, '_') + '.pdf');
 });
 </script>
 </body>
