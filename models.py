@@ -418,7 +418,18 @@ class BulletinVerification(db.Model):
     def __repr__(self):
         return f'<BulletinVerification {self.code[:8]}...>'
 
+class LoginAttempt(db.Model):
+    """Échecs de connexion par adresse IP (blocage d'1h après 3 échecs)."""
+    __tablename__ = 'login_attempt'
 
+    id = db.Column(db.Integer, primary_key=True)
+    ip = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    echecs = db.Column(db.Integer, nullable=False, default=0)
+    derniere_tentative = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    bloque_jusqua = db.Column(db.DateTime, nullable=True)
+
+
+    
 class PasswordResetToken(db.Model):
     """Jeton de réinitialisation. Stocke le HASH SHA-256 du jeton (64 caractères), jamais le jeton lui-même."""
     __tablename__ = 'password_reset_token'

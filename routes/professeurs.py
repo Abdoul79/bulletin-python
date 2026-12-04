@@ -9,6 +9,8 @@ from flask import (Blueprint, render_template, request, redirect,
                    url_for, flash as _flash, session, jsonify)
 from werkzeug.security import generate_password_hash
 
+from login_guard import MAX_ECHECS, enregistrer_echec, minutes_restantes
+
 from models import db, Ecole, Classe, Matiere, Professeur, ProfesseurAffectation, Note, Eleve
 from utils import login_required, matieres_de_classe, validate_note
 from security import (check_password_safe, clean_text, security_log,
@@ -271,6 +273,10 @@ def gerer_affectations(prof_id):
 # ════════════════════════════════════════════════════════════════
 #  AUTHENTIFICATION PROFESSEUR
 # ════════════════════════════════════════════════════════════════
+def _tp(fr, ar):
+    """Message dans la langue de la page de connexion professeur."""
+    return ar if session.get('prof_lang') == 'ar' else fr
+
 
 @professeurs_bp.route('/prof/connexion', methods=['GET', 'POST'])
 def prof_login():
@@ -284,14 +290,29 @@ def prof_login():
         email    = clean_text(request.form.get('email'), 254).lower()
         password = request.form.get('password', '')
 
+        # ── IP bloquée ? (refusé même avec le bon mot de passe) ──
+        minutes = minutes_restantes()
+        if minutes:
+            security_log('prof_connexion_bloquee')
+            flash(_tp(f"Trop de tentatives échouées. Réessayez dans {minutes} minute(s).",
+                      f"محاولات فاشلة كثيرة. أعد المحاولة بعد {minutes} دقيقة."), "error")
+            return redirect(url_for('professeurs.prof_login'))
+
         prof = Professeur.query.filter(db.func.lower(Professeur.email) == email).first()
 
         # Vérification en temps constant, même si le compte n'existe pas
         mot_de_passe_ok = check_password_safe(prof.mot_de_passe if prof else None, password)
 
         if not prof or not mot_de_passe_ok:
+            # ── Échec : on compte la tentative pour cette IP ──
+            restantes = enregistrer_echec()
             security_log('prof_connexion_echec', email=email[:80])
-            flash("Email ou mot de passe incorrect.", "error")
+            if restantes == 0:
+                flash(_tp(f"{MAX_ECHECS} tentatives échouées : connexion bloquée pendant 1 heure.",
+                          f"{MAX_ECHECS} محاولات فاشلة: تم إيقاف الدخول لمدة ساعة واحدة."), "error")
+            else:
+                flash(_tp(f"Email ou mot de passe incorrect. Il vous reste {restantes} tentative(s).",
+                          f"البريد أو كلمة المرور غير صحيحة. تبقّى لك {restantes} محاولة."), "error")
             return redirect(url_for('professeurs.prof_login'))
 
         # Compte désactivé OU école suspendue

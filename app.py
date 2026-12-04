@@ -14,6 +14,7 @@ from i18n import init_babel, get_current_language, get_available_languages
 from translations_manual import t
 from security import init_security, apply_route_limits, is_production as _est_production
 
+
 # ======================================
 # SESSION
 # ======================================

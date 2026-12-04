@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 from datetime import datetime, timedelta
+from login_guard import MAX_ECHECS, enregistrer_echec, minutes_restantes
 
 from flask import (Blueprint, current_app, flash, redirect, render_template,
                    request, session, url_for)
@@ -99,6 +100,14 @@ def admin_login():
             flash("Email et mot de passe administrateur requis.", "error")
             return render_template('admin_login.html')
 
+        # ── IP bloquée ? (refusé même avec les bons identifiants) ──
+        minutes = minutes_restantes()
+        if minutes:
+            security_log('admin_connexion_bloquee')
+            flash(_t(f"Trop de tentatives échouées. Réessayez dans {minutes} minute(s).",
+                     f"محاولات فاشلة كثيرة. أعد المحاولة بعد {minutes} دقيقة."), "error")
+            return render_template('admin_login.html')
+
         admin_email = ADMIN_CREDENTIALS['email'] or ''
         admin_hash = ADMIN_CREDENTIALS['password_hash']
 
@@ -113,11 +122,18 @@ def admin_login():
             flash("✅ Connexion administrateur réussie !", "success")
             return redirect(url_for('auth.register_ecole'))
 
+        # ── Échec : on compte la tentative pour cette IP ──
+        restantes = enregistrer_echec()
         security_log('admin_connexion_echec', email=email[:80])
-        flash("❌ Identifiants administrateur incorrects", "error")
+
+        if restantes == 0:
+            flash(_t(f"{MAX_ECHECS} tentatives échouées : connexion bloquée pendant 1 heure.",
+                     f"{MAX_ECHECS} محاولات فاشلة: تم إيقاف الدخول لمدة ساعة واحدة."), "error")
+        else:
+            flash(_t(f"❌ Identifiants administrateur incorrects. Il vous reste {restantes} tentative(s).",
+                     f"❌ بيانات المسؤول غير صحيحة. تبقّى لك {restantes} محاولة."), "error")
 
     return render_template('admin_login.html')
-
 
 @auth_bp.route('/admin/register', methods=['GET', 'POST'])
 def register_ecole():
@@ -462,6 +478,11 @@ def admin_logout():
 # ======================================
 # ROUTES ÉCOLES
 # ======================================
+def _t(fr, ar):
+    """Message dans la langue choisie sur la page de connexion."""
+    lang = request.form.get('lang') or session.get('lang')
+    return ar if lang == 'ar' else fr
+
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -472,6 +493,14 @@ def login():
 
         if not email or not password:
             flash("Email et mot de passe requis.", "error")
+            return render_template('login.html')
+
+        # ── IP bloquée ? (refusé même avec le bon mot de passe) ──
+        minutes = minutes_restantes()
+        if minutes:
+            security_log('connexion_bloquee')
+            flash(_t(f"Trop de tentatives échouées. Réessayez dans {minutes} minute(s).",
+                     f"محاولات فاشلة كثيرة. أعد المحاولة بعد {minutes} دقيقة."), "error")
             return render_template('login.html')
 
         ecole = Ecole.query.filter(db.func.lower(Ecole.email) == email.lower()).first()
@@ -503,8 +532,16 @@ def login():
             else:
                 return redirect(url_for('main.dashboard'))
 
+        # ── Échec : on compte la tentative pour cette IP ──
+        restantes = enregistrer_echec()
         security_log('connexion_echec', email=email[:80])
-        flash("Email ou mot de passe incorrect", "error")
+
+        if restantes == 0:
+            flash(_t(f"{MAX_ECHECS} tentatives échouées : connexion bloquée pendant 1 heure.",
+                     f"{MAX_ECHECS} محاولات فاشلة: تم إيقاف الدخول لمدة ساعة واحدة."), "error")
+        else:
+            flash(_t(f"Email ou mot de passe incorrect. Il vous reste {restantes} tentative(s).",
+                     f"البريد أو كلمة المرور غير صحيحة. تبقّى لك {restantes} محاولة."), "error")
 
     return render_template('login.html')
 
