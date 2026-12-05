@@ -36,6 +36,7 @@
         @keyframes slideDown { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
         .flash-success { background:rgba(39,174,96,0.08); border:1px solid rgba(39,174,96,0.2); color:var(--success-color); }
         .flash-error   { background:rgba(196,98,45,0.08); border:1px solid rgba(196,98,45,0.2); color:var(--rust); }
+        .flash-warning { background:rgba(201,168,76,0.1); border:1px solid rgba(201,168,76,0.3); color:#7a5c10; }
         .flash-close   { margin-right:auto; background:none; border:none; cursor:pointer; color:inherit; opacity:0.6; }
 
         /* Hero */
@@ -210,8 +211,8 @@
     <!-- Flash -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}{% for category, msg in messages %}
-        <div class="flash-msg flash-{{ 'error' if category=='error' else 'success' }}">
-            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'check-circle' }}"></i>
+        <div class="flash-msg flash-{{ 'error' if category=='error' else 'warning' if category=='warning' else 'success' }}">
+            <i class="bi bi-{{ 'exclamation-circle' if category=='error' else 'exclamation-triangle' if category=='warning' else 'check-circle' }}"></i>
             {{ msg }}
             <button class="flash-close" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
         </div>
@@ -241,7 +242,7 @@
             <div class="notice-text">
                 • اختر الثلاثي أولاً قبل إدخال النقاط<br>
                 • الحقول فارغة دائماً لإدخال جديد<br>
-                • استخدم السجل أدناه لتعديل أو حذف النقاط السابقة
+                • يعرض السجل أدناه نقاط الثلاثي المختار، ويمكنك تعديل النقاط السابقة أو حذفها منه
             </div>
         </div>
     </div>
@@ -335,12 +336,12 @@
                     <input type="text" class="search-input" id="searchInHistory" placeholder="ابحث عن تلميذ، مادة، نقطة...">
                 </div>
                 <div class="trimestre-filters">
-                    <button class="filter-btn active" data-trimestre-filter="all">الكل</button>
-                    <button class="filter-btn" data-trimestre-filter="T1">T1</button>
-                    <button class="filter-btn" data-trimestre-filter="T2">T2</button>
-                    <button class="filter-btn" data-trimestre-filter="T3">T3</button>
+                    <button type="button" class="filter-btn active" data-trimestre-filter="all">الكل</button>
+                    <button type="button" class="filter-btn" data-trimestre-filter="T1">T1</button>
+                    <button type="button" class="filter-btn" data-trimestre-filter="T2">T2</button>
+                    <button type="button" class="filter-btn" data-trimestre-filter="T3">T3</button>
                 </div>
-                <button class="btn-del-all" onclick="deleteAllNotes()">
+                <button type="button" class="btn-del-all" onclick="deleteAllNotes()">
                     <i class="bi bi-trash"></i> حذف الكل
                 </button>
             </div>
@@ -382,7 +383,7 @@
                                 <span class="note-date">{{ note.date_saisie.strftime('%d/%m %H:%M') if note.date_saisie else '' }}</span>
                             </div>
                             <div class="note-actions">
-                                <button class="icon-btn edit btn-modifier"
+                                <button type="button" class="icon-btn edit btn-modifier"
                                         data-note-id="{{ note.id }}"
                                         data-eleve="{{ student_key }}"
                                         data-matiere="{{ note.matiere.nom }}"
@@ -392,15 +393,15 @@
                                     <i class="bi bi-pencil"></i>
                                 </button>
                                 {% if note.statut == 'active' %}
-                                <button class="icon-btn pause btn-suspendre" data-note-id="{{ note.id }}" title="تعليق">
+                                <button type="button" class="icon-btn pause btn-suspendre" data-note-id="{{ note.id }}" title="تعليق">
                                     <i class="bi bi-pause-fill"></i>
                                 </button>
                                 {% else %}
-                                <button class="icon-btn play btn-activer" data-note-id="{{ note.id }}" title="تفعيل">
+                                <button type="button" class="icon-btn play btn-activer" data-note-id="{{ note.id }}" title="تفعيل">
                                     <i class="bi bi-play-fill"></i>
                                 </button>
                                 {% endif %}
-                                <button class="icon-btn del btn-supprimer"
+                                <button type="button" class="icon-btn del btn-supprimer"
                                         data-note-id="{{ note.id }}"
                                         data-eleve="{{ student_key }}"
                                         data-matiere="{{ note.matiere.nom }}"
@@ -421,6 +422,13 @@
                 <p>ستظهر النقاط هنا بعد أول إدخال.</p>
             </div>
             {% endif %}
+
+            <!-- Aucun résultat pour le filtre (trimestre / recherche) -->
+            <div class="empty-history" id="historyFilterEmpty" style="display:none;">
+                <div class="empty-icon"><i class="bi bi-funnel"></i></div>
+                <h3>لا توجد نقاط لهذا الاختيار</h3>
+                <p>لا توجد نقاط مسجلة لهذا الثلاثي أو لهذا البحث.</p>
+            </div>
         </div>
     </div>
 
@@ -454,8 +462,8 @@
         </div>
         <input type="hidden" id="editNoteId">
         <div class="modal-footer-btns">
-            <button class="btn-cancel" onclick="closeModal('editModal')">إلغاء</button>
-            <button class="btn-confirm" id="btnSauvegarderModification">
+            <button type="button" class="btn-cancel" onclick="closeModal('editModal')">إلغاء</button>
+            <button type="button" class="btn-confirm" id="btnSauvegarderModification">
                 <i class="bi bi-floppy-fill"></i> حفظ التعديل
             </button>
         </div>
@@ -499,41 +507,63 @@
         input.addEventListener('input', () => calculateAverage(input.dataset.eleveId));
     });
 
-    // Search in history
-    document.getElementById('searchInHistory')?.addEventListener('input', function() {
-        const q = this.value.toLowerCase().trim();
-        let count = 0;
+    // ── السجل : تصفية حسب الثلاثي + البحث (يعملان معاً) ──
+    const trimSelect = document.querySelector('select[name="trimestre"]');
+    const searchBox  = document.getElementById('searchInHistory');
+    const STORE_KEY  = 'notes_trim_classe_{{ classe.id }}';
+    let filtreTrim   = 'all';
+
+    function appliquerFiltres() {
+        const q = searchBox.value.toLowerCase().trim();
+        let total = 0;
         document.querySelectorAll('.student-group').forEach(group => {
-            let visible = false;
+            let nbGroupe = 0;
             group.querySelectorAll('.note-item').forEach(item => {
-                const match = !q || item.dataset.searchable.toLowerCase().includes(q);
-                item.style.display = match ? '' : 'none';
-                if (match) { visible = true; count++; }
+                const okTrim  = filtreTrim === 'all' || item.dataset.trimestre === filtreTrim;
+                const okTexte = !q || item.dataset.searchable.toLowerCase().includes(q);
+                const show = okTrim && okTexte;
+                item.style.display = show ? '' : 'none';
+                if (show) nbGroupe++;
             });
-            group.style.display = visible ? '' : 'none';
+            group.style.display = nbGroupe ? '' : 'none';
+            const compteur = group.querySelector('.student-count');
+            if (compteur) compteur.textContent = nbGroupe + ' نقطة';
+            total += nbGroupe;
         });
-        document.getElementById('statsNotes').textContent = `${count} نقطة`;
+        document.getElementById('statsNotes').textContent = total + ' نقطة';
+        const vide = document.getElementById('historyFilterEmpty');
+        if (vide) vide.style.display = (document.querySelector('.student-group') && total === 0) ? '' : 'none';
+    }
+
+    function setFiltre(t) {
+        filtreTrim = t;
+        document.querySelectorAll('[data-trimestre-filter]').forEach(b =>
+            b.classList.toggle('active', b.dataset.trimestreFilter === t));
+        appliquerFiltres();
+    }
+
+    // أزرار الكل / T1 / T2 / T3
+    document.querySelectorAll('[data-trimestre-filter]').forEach(btn =>
+        btn.addEventListener('click', () => setFiltre(btn.dataset.trimestreFilter)));
+
+    // البحث
+    searchBox.addEventListener('input', appliquerFiltres);
+
+    // عند تغيير الثلاثي في النموذج، يتبعه السجل
+    trimSelect.addEventListener('change', () => { if (trimSelect.value) setFiltre(trimSelect.value); });
+
+    // نتذكر الثلاثي المُدخَل : بعد الحفظ يعرض السجل هذا الثلاثي
+    document.getElementById('notesForm').addEventListener('submit', () => {
+        try { sessionStorage.setItem(STORE_KEY, trimSelect.value); } catch (e) {}
     });
 
-    // Trimestre filter
-    document.querySelectorAll('[data-trimestre-filter]').forEach(btn => {
-        btn.addEventListener('click', function() {
-            document.querySelectorAll('[data-trimestre-filter]').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            const t = this.dataset.trimestreFilter;
-            let count = 0;
-            document.querySelectorAll('.student-group').forEach(group => {
-                let visible = false;
-                group.querySelectorAll('.note-item').forEach(item => {
-                    const show = t === 'all' || item.dataset.trimestre === t;
-                    item.style.display = show ? '' : 'none';
-                    if (show) { visible = true; count++; }
-                });
-                group.style.display = visible ? '' : 'none';
-            });
-            document.getElementById('statsNotes').textContent = `${count} نقطة`;
-        });
-    });
+    // العرض الأولي : ثلاثي النموذج، وإلا ثلاثي الرابط (?trimestre=T1 بعد الحفظ)،
+    // وإلا آخر ثلاثي أُدخل، وإلا الكل
+    (function () {
+        let t = trimSelect.value || new URLSearchParams(window.location.search).get('trimestre') || '';
+        if (!t) { try { t = sessionStorage.getItem(STORE_KEY) || ''; } catch (e) {} }
+        setFiltre(['T1', 'T2', 'T3'].includes(t) ? t : 'all');
+    })();
 
     // Edit note modal
     document.querySelectorAll('.btn-modifier').forEach(btn => {
