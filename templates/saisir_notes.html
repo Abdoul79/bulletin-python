@@ -489,6 +489,13 @@
                     <p>Les notes apparaîtront ici après votre première saisie.</p>
                 </div>
             {% endif %}
+
+            <div class="empty-state" id="historyFilterEmpty" style="display:none;">
+                <div class="empty-icon"><i class="bi bi-funnel"></i></div>
+                <h3>Aucune note pour ce filtre</h3>
+                <p>Aucune note enregistrée pour ce trimestre ou cette recherche.</p>
+            </div>
+
         </div>
     </div>
 
@@ -572,40 +579,64 @@
         }
     }
 
-    // ── Recherche ──
-    document.getElementById('searchInHistory').addEventListener('input', function() {
-        const q = this.value.toLowerCase().trim();
+    // ── Historique : filtre trimestre + recherche (les deux se combinent) ──
+    const trimSelect = document.querySelector('select[name="trimestre"]');
+    const searchBox  = document.getElementById('searchInHistory');
+    const STORE_KEY  = 'notes_trim_classe_{{ classe.id }}';
+    let filtreTrim   = 'all';
+
+    function appliquerFiltres() {
+        const q = searchBox.value.toLowerCase().trim();
+        let total = 0;
         document.querySelectorAll('.student-group').forEach(group => {
-            let visible = false;
+            let nbGroupe = 0;
             group.querySelectorAll('.note-item').forEach(item => {
-                const match = !q || item.dataset.searchable.toLowerCase().includes(q);
-                item.style.display = match ? '' : 'none';
-                if(match) visible = true;
+                const okTrim  = filtreTrim === 'all' || item.dataset.trimestre === filtreTrim;
+                const okTexte = !q || item.dataset.searchable.toLowerCase().includes(q);
+                const show = okTrim && okTexte;
+                item.style.display = show ? '' : 'none';
+                if (show) nbGroupe++;
             });
-            group.style.display = visible ? '' : 'none';
+            group.style.display = nbGroupe ? '' : 'none';
+            const compteur = group.querySelector('.student-count');
+            if (compteur) compteur.textContent = nbGroupe + ' note(s)';
+            total += nbGroupe;
         });
+        document.getElementById('statsNotes').textContent = total;
+        document.getElementById('statsLabel').textContent = total + ' note(s)';
+        const vide = document.getElementById('historyFilterEmpty');
+        if (vide) vide.style.display = (document.querySelector('.student-group') && total === 0) ? '' : 'none';
+    }
+
+    function setFiltre(t) {
+        filtreTrim = t;
+        document.querySelectorAll('[data-trimestre-filter]').forEach(b =>
+            b.classList.toggle('active', b.dataset.trimestreFilter === t));
+        appliquerFiltres();
+    }
+
+    // Boutons Tous / T1 / T2 / T3
+    document.querySelectorAll('[data-trimestre-filter]').forEach(btn =>
+        btn.addEventListener('click', () => setFiltre(btn.dataset.trimestreFilter)));
+
+    // Recherche
+    searchBox.addEventListener('input', appliquerFiltres);
+
+    // Quand on change de trimestre dans le formulaire, l'historique suit
+    trimSelect.addEventListener('change', () => { if (trimSelect.value) setFiltre(trimSelect.value); });
+
+    // On retient le trimestre saisi : après l'enregistrement, l'historique affiche ce trimestre
+    document.getElementById('notesForm').addEventListener('submit', () => {
+        try { sessionStorage.setItem(STORE_KEY, trimSelect.value); } catch (e) {}
     });
 
-    // ── Filtre trimestre ──
-    document.querySelectorAll('[data-trimestre-filter]').forEach(btn => {
-        btn.addEventListener('click', function() {
-            document.querySelectorAll('[data-trimestre-filter]').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            const t = this.dataset.trimestreFilter;
-            let count = 0;
-            document.querySelectorAll('.student-group').forEach(group => {
-                let visible = false;
-                group.querySelectorAll('.note-item').forEach(item => {
-                    const show = t === 'all' || item.dataset.trimestre === t;
-                    item.style.display = show ? '' : 'none';
-                    if(show) { visible = true; count++; }
-                });
-                group.style.display = visible ? '' : 'none';
-            });
-            document.getElementById('statsNotes').textContent = count;
-            document.getElementById('statsLabel').textContent = `${count} note(s)`;
-        });
-    });
+    // Affichage initial : trimestre du formulaire, sinon celui de l'adresse (?trimestre=T1
+    // après un enregistrement), sinon le dernier trimestre saisi, sinon tout
+    (function () {
+        let t = trimSelect.value || new URLSearchParams(window.location.search).get('trimestre') || '';
+        if (!t) { try { t = sessionStorage.getItem(STORE_KEY) || ''; } catch (e) {} }
+        setFiltre(['T1', 'T2', 'T3'].includes(t) ? t : 'all');
+    })();
 
     // ── Modifier ──
     document.querySelectorAll('.btn-modifier').forEach(btn => {
