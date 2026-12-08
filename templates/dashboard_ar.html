@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -67,7 +66,7 @@
         .btn-hero.outline { background:transparent; border-color:rgba(255,255,255,0.15); color:#e8edf2; }
         .btn-hero.outline:hover { background:rgba(255,255,255,0.06); transform:translateY(-2px); }
 
-        /* ── BANNIÈRE PAIEMENTS (NOUVELLE) ── */
+        /* ── BANNIÈRE PAIEMENTS ── */
         .pay-banner {
             background: var(--ink); border-radius: 20px; padding: 20px 28px;
             margin-bottom: 28px; display: grid;
@@ -125,13 +124,13 @@
         .action-btn.eleves:hover   { border-color:rgba(39,174,96,0.4);     background:rgba(39,174,96,0.04); }
         .action-btn.matieres:hover { border-color:rgba(99,102,241,0.4);    background:rgba(99,102,241,0.04); }
         .action-btn.notes:hover    { border-color:rgba(201,168,76,0.4);    background:rgba(201,168,76,0.05); }
-        .action-btn.paiements:hover{ border-color:rgba(34,139,34,0.4);     background:rgba(34,139,34,0.04); }  /* ← NOUVEAU */
+        .action-btn.paiements:hover{ border-color:rgba(34,139,34,0.4);     background:rgba(34,139,34,0.04); }
 
         .action-icon.ink   { background:var(--ink);              color:var(--gold); }
         .action-icon.green { background:rgba(39,174,96,0.1);     color:var(--success-color); }
         .action-icon.blue  { background:rgba(99,102,241,0.1);    color:#4f46e5; }
         .action-icon.gold  { background:rgba(201,168,76,0.12);   color:#7a5c10; }
-        .action-icon.pay   { background:rgba(34,139,34,0.1);     color:#1a6b3c; }  /* ← NOUVEAU */
+        .action-icon.pay   { background:rgba(34,139,34,0.1);     color:#1a6b3c; }
 
         /* ── Empty state ── */
         .empty-state { padding:64px 24px; text-align:center; }
@@ -185,7 +184,7 @@
                 <a href="{{ url_for('matiere.catalogue_matieres_ar') }}" class="user-menu-item">
                     <i class="bi bi-archive"></i> مواد
                 </a>
-                
+
                 <a href="{{ url_for('eleve.archives_eleves') }}" class="user-menu-item">
                     <i class="bi bi-archive"></i> الأرشيف
                 </a>
@@ -229,19 +228,9 @@
         </div>
     </div>
 
-    {# ══ BANNIÈRE PAIEMENTS GLOBALE (NOUVELLE) ══ #}
-    {% set tp = namespace(v=0) %}{% set ta = namespace(v=0) %}{% set ts = namespace(v=0) %}
-    {% for classe in classes %}
-        {% for s in classe.scolarites %}
-            {% if s.annee_scolaire == classe.annee_scolaire %}
-                {% set tp.v = tp.v + s.montant_paye %}
-                {% set ta.v = ta.v + s.montant_total %}
-                {% if s.est_solde %}{% set ts.v = ts.v + 1 %}{% endif %}
-            {% endif %}
-        {% endfor %}
-    {% endfor %}
-    {% if ta.v > 0 %}
-    {% set pct = ((tp.v / ta.v) * 100) | int %}
+    <!-- ── بانر المدفوعات (محسوب في Python، لا طلب قاعدة بيانات هنا) ── -->
+    {% if total_attendu_ecole > 0 %}
+    {% set pct = ((total_paye_ecole / total_attendu_ecole) * 100) | int %}
     <div class="pay-banner">
         <div>
             <div class="pay-banner-label"><i class="bi bi-cash-coin"></i> الرسوم الدراسية</div>
@@ -252,15 +241,15 @@
             <div style="font-size:0.68rem;color:#4a5568;margin-top:3px;">{{ pct }}% من الإجمالي تم تحصيله</div>
         </div>
         <div class="pay-stat">
-            <div class="pay-stat-num g">{{ "{:,.0f}".format(tp.v) }}</div>
+            <div class="pay-stat-num g">{{ "{:,.0f}".format(total_paye_ecole) }}</div>
             <div class="pay-stat-lbl">FCFA محصَّل</div>
         </div>
         <div class="pay-stat">
-            <div class="pay-stat-num o">{{ "{:,.0f}".format(ta.v - tp.v) }}</div>
+            <div class="pay-stat-num o">{{ "{:,.0f}".format(total_restant_ecole) }}</div>
             <div class="pay-stat-lbl">FCFA متبقٍّ</div>
         </div>
         <div class="pay-stat">
-            <div class="pay-stat-num w">{{ ts.v }}</div>
+            <div class="pay-stat-num w">{{ nb_soldes_ecole }}</div>
             <div class="pay-stat-lbl">تلاميذ سددوا</div>
         </div>
     </div>
@@ -307,7 +296,7 @@
                         <span class="action-icon gold"><i class="bi bi-pencil-square"></i></span>
                         إدخال النقاط
                     </a>
-                    {# ── زر المدفوعات (NOUVEAU) ── #}
+                    {# ── زر المدفوعات ── #}
                     <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-btn paiements">
                         <span class="action-icon pay"><i class="bi bi-cash-coin"></i></span>
                         مدفوعات الدراسة
@@ -331,7 +320,6 @@
     </div>
     {% endif %}
 
-    
 </div>
 
 <script>

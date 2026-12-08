@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, session, redirect, url_for, flash, request
 from sqlalchemy import func
 
-from models import db, Ecole, Classe, Eleve, Matiere, Creneau
+from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Scolarite, Paiement
 from utils import login_required, matieres_de_classe
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -9,8 +9,8 @@ main_bp = Blueprint('main', __name__)
 
 
 # ══════════════════════════════════════════════════════════════
-#  Outils : statistiques par classe en requêtes groupées
-#  (remplace une requête par classe par 1 ou 2 requêtes au total)
+#  Outils : statistiques en requêtes groupées
+#  (remplacent une requête par classe / par élève par 1 seule requête au total)
 # ══════════════════════════════════════════════════════════════
 
 def _nb_eleves_par_classe(classe_ids):
@@ -37,8 +37,7 @@ def _nb_matieres_par_classe(classe_ids):
 
 
 def _enrichir_classes(classes):
-    """Ajoute .nb_eleves et .nb_matieres à chaque classe, en 2 requêtes au total
-    (au lieu de 2 requêtes PAR classe comme avant)."""
+    """Ajoute .nb_eleves et .nb_matieres à chaque classe, en 2 requêtes au total."""
     ids = [c.id for c in classes]
     nb_eleves = _nb_eleves_par_classe(ids)
     nb_matieres = _nb_matieres_par_classe(ids)
@@ -46,6 +45,103 @@ def _enrichir_classes(classes):
         classe.nb_eleves = nb_eleves.get(classe.id, 0)
         classe.nb_matieres = nb_matieres.get(classe.id, 0)
     return classes
+
+
+def _paiements_ecole(classe_ids):
+    """
+    Totaux de paiement de TOUTE l'école, en UNE requête (au lieu d'une requête
+    par élève + par scolarité comme dans l'ancien template).
+    Ne compte que les élèves NON archivés, sur l'année scolaire de LEUR classe.
+    Retourne (total_attendu, total_paye, total_restant, nb_soldes).
+    """
+    if not classe_ids:
+        return 0.0, 0.0, 0.0, 0
+
+    lignes = (db.session.query(Scolarite.montant_total,
+                               func.coalesce(func.sum(Paiement.montant), 0.0))
+             .join(Classe, Classe.id == Scolarite.classe_id)
+             .join(Eleve, Eleve.id == Scolarite.eleve_id)
+             .outerjoin(Paiement, Paiement.scolarite_id == Scolarite.id)
+             .filter(Scolarite.classe_id.in_(classe_ids),
+                     Scolarite.annee_scolaire == Classe.annee_scolaire,
+                     Eleve.archive == False)  # noqa: E712
+             .group_by(Scolarite.id)
+             .all())
+
+    attendu = paye = restant = 0.0
+    soldes = 0
+    for total, p in lignes:
+        attendu += total
+        paye += p
+        r = max(0.0, total - p)
+        restant += r
+        if r <= 0:
+            soldes += 1
+    return attendu, paye, restant, soldes
+
+
+def _paiements_classe(classe, eleve_ids):
+    """
+    {eleve_id: {'montant_total', 'montant_paye', 'montant_restant',
+               'est_solde', 'pourcentage_paye'}} pour les élèves de CETTE classe,
+    sur l'année scolaire de la classe, en UNE requête.
+    Un élève sans scolarité enregistrée n'apparaît pas dans le dict (comme avant,
+    où `sc` valait None pour lui).
+    """
+    if not eleve_ids:
+        return {}
+
+    lignes = (db.session.query(Scolarite.eleve_id, Scolarite.montant_total,
+                               func.coalesce(func.sum(Paiement.montant), 0.0))
+             .outerjoin(Paiement, Paiement.scolarite_id == Scolarite.id)
+             .filter(Scolarite.eleve_id.in_(eleve_ids),
+                     Scolarite.annee_scolaire == classe.annee_scolaire)
+             .group_by(Scolarite.id)
+             .all())
+
+    resultat = {}
+    for eleve_id, total, paye in lignes:
+        restant = max(0.0, total - paye)
+        pct = 100 if total == 0 else min(100, int(paye / total * 100))
+        resultat[eleve_id] = {
+            'montant_total': total,
+            'montant_paye': paye,
+            'montant_restant': restant,
+            'est_solde': restant <= 0,
+            'pourcentage_paye': pct,
+        }
+    return resultat
+
+
+def _vue_classe(template, classe_id):
+    """Logique commune à voir_classe / gestion_classe (et leurs versions arabes) :
+    élèves, matières et paiements de la classe, calculés en un nombre de requêtes fixe."""
+    classe = Classe.query.get_or_404(classe_id)
+    if classe.ecole_id != session['ecole_id']:
+        return None, None
+
+    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
+    matieres = matieres_de_classe(classe_id)
+    paiements = _paiements_classe(classe, [e.id for e in eleves])
+
+    contexte = dict(
+        classe=classe,
+        eleves=eleves,
+        matieres=matieres,
+        nb_eleves=len(eleves),
+        nb_matieres=len(matieres),
+        paiements=paiements,
+        total_paye_cl=sum(p['montant_paye'] for p in paiements.values()),
+        total_attend_cl=sum(p['montant_total'] for p in paiements.values()),
+        nb_sold_cl=sum(1 for p in paiements.values() if p['est_solde']),
+        rp={
+            'paye': sum(p['montant_paye'] for p in paiements.values()),
+            'total': sum(p['montant_total'] for p in paiements.values()),
+            'soldes': sum(1 for p in paiements.values() if p['est_solde']),
+            'avec_scol': len(paiements),
+        },
+    )
+    return template, contexte
 
 
 # ══════════════════════════════════════════════════════════════
@@ -62,9 +158,15 @@ def dashboard():
         return redirect(url_for('auth.login'))
 
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
-    _enrichir_classes(classes)   # 2 requêtes au total, quel que soit le nombre de classes
+    _enrichir_classes(classes)
 
-    return render_template('ecole_dashboard.html', ecole=ecole, classes=classes)
+    attendu, paye, restant, soldes = _paiements_ecole([c.id for c in classes])
+
+    return render_template('ecole_dashboard.html', ecole=ecole, classes=classes,
+                           total_attendu_ecole=attendu,
+                           total_paye_ecole=paye,
+                           total_restant_ecole=restant,
+                           nb_soldes_ecole=soldes)
 
 
 @main_bp.route('/dashboard_ar')
@@ -79,19 +181,23 @@ def dashboard_ar():
         return redirect(url_for('main.dashboard'))
 
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
+    classe_ids = [c.id for c in classes]
 
-    # Total des élèves non archivés de l'école, en UNE requête
-    # (avant : classe.eleves chargeait les élèves classe par classe, archivés inclus)
     total_classes = len(classes)
     total_eleves = (Eleve.query.join(Classe, Eleve.classe_id == Classe.id)
                     .filter(Classe.ecole_id == ecole.id, Eleve.archive == False)  # noqa: E712
                     .count())
+    attendu, paye, restant, soldes = _paiements_ecole(classe_ids)
 
     return render_template('dashboard_ar.html',
                            ecole=ecole,
                            classes=classes,
                            total_classes=total_classes,
-                           total_eleves=total_eleves)
+                           total_eleves=total_eleves,
+                           total_attendu_ecole=attendu,
+                           total_paye_ecole=paye,
+                           total_restant_ecole=restant,
+                           nb_soldes_ecole=soldes)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -102,46 +208,22 @@ def dashboard_ar():
 @login_required
 def voir_classe(classe_id):
     """Vue d'ensemble d'une classe"""
-    classe = Classe.query.get_or_404(classe_id)
-
-    if classe.ecole_id != session['ecole_id']:
+    template, ctx = _vue_classe('voir_classe.html', classe_id)
+    if template is None:
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
-
-    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    matieres = matieres_de_classe(classe_id)
-
-    return render_template(
-        'voir_classe.html',
-        classe=classe,
-        eleves=eleves,
-        matieres=matieres,
-        nb_eleves=len(eleves),
-        nb_matieres=len(matieres)
-    )
+    return render_template(template, **ctx)
 
 
 @main_bp.route('/ecole/gestion/<int:classe_id>')
 @login_required
 def gestion_classe(classe_id):
     """Page de gestion complète d'une classe"""
-    classe = Classe.query.get_or_404(classe_id)
-
-    if classe.ecole_id != session['ecole_id']:
+    template, ctx = _vue_classe('voir_classe.html', classe_id)  # Utilise le template existant
+    if template is None:
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
-
-    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    matieres = matieres_de_classe(classe_id)
-
-    return render_template(
-        'voir_classe.html',  # Utilise le template existant
-        classe=classe,
-        eleves=eleves,
-        matieres=matieres,
-        nb_eleves=len(eleves),
-        nb_matieres=len(matieres)
-    )
+    return render_template(template, **ctx)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -156,23 +238,11 @@ def voir_classe_ar(classe_id):
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
 
-    classe = Classe.query.get_or_404(classe_id)
-    if classe.ecole_id != session['ecole_id']:
+    template, ctx = _vue_classe('voir_classe_ar.html', classe_id)
+    if template is None:
         flash("Accès non autorisé à cette classe.", "error")
         return redirect(url_for('main.dashboard_ar'))
-
-    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    matieres = matieres_de_classe(classe_id)
-
-    return render_template(
-        'voir_classe_ar.html',
-        ecole=ecole,
-        classe=classe,
-        eleves=eleves,
-        matieres=matieres,
-        nb_eleves=len(eleves),
-        nb_matieres=len(matieres)
-    )
+    return render_template(template, ecole=ecole, **ctx)
 
 
 @main_bp.route('/ecole/gestion_ar/<int:classe_id>')
@@ -183,23 +253,11 @@ def gestion_classe_ar(classe_id):
         flash("Accès non autorisé.", "error")
         return redirect(url_for('main.dashboard'))
 
-    classe = Classe.query.get_or_404(classe_id)
-    if classe.ecole_id != session['ecole_id']:
+    template, ctx = _vue_classe('voir_classe_ar.html', classe_id)
+    if template is None:
         flash("Accès non autorisé à cette classe.", "error")
         return redirect(url_for('main.dashboard_ar'))
-
-    eleves = Eleve.query.filter_by(classe_id=classe_id, archive=False).all()
-    matieres = matieres_de_classe(classe_id)
-
-    return render_template(
-        'voir_classe_ar.html',
-        ecole=ecole,
-        classe=classe,
-        eleves=eleves,
-        matieres=matieres,
-        nb_eleves=len(eleves),
-        nb_matieres=len(matieres)
-    )
+    return render_template(template, ecole=ecole, **ctx)
 
 
 # ══════════════════════════════════════════════════════════════

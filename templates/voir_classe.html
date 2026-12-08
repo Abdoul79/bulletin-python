@@ -222,7 +222,6 @@
         .action-icon.card { background: rgba(99,102,241,0.1);  color: #4f46e5; }
         .action-icon.stat { background: rgba(39,174,96,0.1); color: #1a6b3c; }
 
-
     </style>
 </head>
 <body>
@@ -286,31 +285,23 @@
                         <div class="hero-stat-label">{{ 'prête' if eleves|length > 0 and matieres|length > 0 else 'incomplète' }}</div>
                     </div>
                 </div>
-                {% set total_paye_cl   = namespace(v=0) %}
-                {% set total_attend_cl = namespace(v=0) %}
-                {% set nb_sold_cl      = namespace(v=0) %}
-                {% for eleve in eleves %}
-                    {% set s = eleve.scolarites | selectattr('annee_scolaire','equalto',classe.annee_scolaire) | list | first | default(None) %}
-                    {% if s %}
-                        {% set total_paye_cl.v   = total_paye_cl.v   + s.montant_paye %}
-                        {% set total_attend_cl.v = total_attend_cl.v + s.montant_total %}
-                        {% if s.est_solde %}{% set nb_sold_cl.v = nb_sold_cl.v + 1 %}{% endif %}
-                    {% endif %}
-                {% endfor %}
+
+                {% if total_attend_cl > 0 %}
                 <div class="hero-stat">
                     <div class="hero-stat-icon pay"><i class="bi bi-cash-coin"></i></div>
                     <div>
-                        <div class="hero-stat-num">{{ "{:,.0f}".format(total_paye_cl.v) }}</div>
+                        <div class="hero-stat-num">{{ "{:,.0f}".format(total_paye_cl) }}</div>
                         <div class="hero-stat-label">FCFA encaissés</div>
                     </div>
                 </div>
                 <div class="hero-stat">
                     <div class="hero-stat-icon green"><i class="bi bi-check-circle-fill"></i></div>
                     <div>
-                        <div class="hero-stat-num">{{ nb_sold_cl.v }}/{{ eleves|length }}</div>
+                        <div class="hero-stat-num">{{ nb_sold_cl }}/{{ eleves|length }}</div>
                         <div class="hero-stat-label">scolarités soldées</div>
                     </div>
                 </div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -333,8 +324,6 @@
             <div class="action-label">Saisir les notes</div>
             <div class="action-sub">Par trimestre</div>
         </a>
-
-        
 
         <!-- Paiements -->
         <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-card" style="animation-delay:0.25s">
@@ -390,7 +379,7 @@
                 </button>
             </div>
         </div>
-    
+
     </div>
 
     <!-- Élèves + Matières -->
@@ -406,18 +395,7 @@
                 <span class="count-pill">{{ eleves|length }}</span>
             </div>
 
-            <!-- Récap paiements classe -->
-            {% if eleves|length > 0 %}
-            {% set rp = namespace(paye=0, total=0, soldes=0, avec_scol=0) %}
-            {% for eleve in eleves %}
-                {% set s = eleve.scolarites | selectattr('annee_scolaire','equalto',classe.annee_scolaire) | list | first | default(None) %}
-                {% if s %}
-                    {% set rp.paye   = rp.paye   + s.montant_paye %}
-                    {% set rp.total  = rp.total  + s.montant_total %}
-                    {% set rp.avec_scol = rp.avec_scol + 1 %}
-                    {% if s.est_solde %}{% set rp.soldes = rp.soldes + 1 %}{% endif %}
-                {% endif %}
-            {% endfor %}
+            <!-- Récap paiements classe (rp calculé en Python, aucune requête ici) -->
             {% if rp.total > 0 %}
             <div style="padding:14px 16px;border-bottom:1px solid var(--border);">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -443,12 +421,11 @@
                 <div style="font-size:0.65rem;color:var(--text-muted);margin-top:3px;text-align:right;">{{ pct_cl }}% encaissé</div>
             </div>
             {% endif %}
-            {% endif %}
 
             {% if eleves %}
             <div class="student-list">
                 {% for eleve in eleves %}
-                {% set sc = eleve.scolarites | selectattr('annee_scolaire','equalto',classe.annee_scolaire) | list | first | default(None) %}
+                {% set sc = paiements.get(eleve.id) %}
                 <div class="student-item" data-eleve-id="{{ eleve.id }}">
                     <div class="student-avatar">{{ eleve.prenom[0] }}{{ eleve.nom[0] }}</div>
                     <div class="student-info">

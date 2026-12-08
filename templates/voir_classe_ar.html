@@ -71,7 +71,7 @@
         .icon-blue  { background:rgba(99,102,241,0.1);  color:#4f46e5; }
         .icon-gold  { background:rgba(201,168,76,0.12); color:#7a5c10; }
         .icon-rust  { background:rgba(196,98,45,0.1);   color:var(--rust); }
-        .icon-pay   { background:rgba(34,139,34,0.1);   color:#1a6b3c; }  /* ← NOUVEAU */
+        .icon-pay   { background:rgba(34,139,34,0.1);   color:#1a6b3c; }
         .action-label { font-size:0.82rem; font-weight:700; color:var(--ink); }
 
         /* Bulletins dropdown */
@@ -294,7 +294,7 @@
                 </button>
             </div>
         </div>
-        {# ── CARTE PAIEMENTS (NOUVELLE) ── #}
+        {# ── زر المدفوعات ── #}
         <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-card paiements">
             <div class="action-icon-wrap icon-pay"><i class="bi bi-cash-coin"></i></div>
             <span class="action-label">المدفوعات</span>
@@ -338,8 +338,8 @@
             <div class="section-card-body">
                 {% if eleves %}
                     {% for eleve in eleves %}
-                    {# scolarité de l'élève pour l'année courante #}
-                    {% set sc = eleve.scolarites | selectattr('annee_scolaire','equalto',classe.annee_scolaire) | list | first | default(None) %}
+                    {# scolarité de l'élève (précalculée en Python : aucune requête ici) #}
+                    {% set sc = paiements.get(eleve.id) %}
                     <div class="student-item">
                         <div class="student-avatar">{{ eleve.prenom[0] }}{{ eleve.nom[0] }}</div>
                         <div class="student-info">
@@ -353,7 +353,7 @@
                             </div>
                         </div>
 
-                        {# ── زر الدفع (NOUVEAU) ── #}
+                        {# ── زر الدفع ── #}
                         <a href="{{ url_for('paiements.voir_paiements', eleve_id=eleve.id) }}"
                            class="btn-pay {% if sc %}{% if sc.est_solde %}solde{% elif sc.pourcentage_paye > 0 %}partiel{% else %}impaye{% endif %}{% else %}nd{% endif %}">
                             {% if sc %}
@@ -374,7 +374,7 @@
                             </span>
                         </a>
 
-                        {# ── زر الكشف (original) ── #}
+                        {# ── زر الكشف ── #}
                         <a href="{{ url_for('pdf_ar.preview_bulletin_ar', eleve_id=eleve.id) }}" class="btn-preview" target="_blank" data-eleve-id="{{ eleve.id }}">
                             <i class="bi bi-file-earmark-pdf-fill"></i> كشف
                         </a>
