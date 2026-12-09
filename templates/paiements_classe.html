@@ -7,7 +7,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
     <style>
-        :root{--ink:#0d1117;--cream:#f5f0e8;--gold:#c9a84c;--gold-l:#e8d5a3;--mist:#e8edf2;--muted:#6b7685;--green:#228B22;--orange:#FF8C00;--red:#dc2626;}
+        :root{--ink:#0d1117;--cream:#f5f0e8;--gold:#c9a84c;--gold-l:#e8d5a3;--mist:#e8edf2;--border:#e8edf2;--muted:#6b7685;--green:#228B22;--orange:#FF8C00;--red:#dc2626;}
         *{margin:0;padding:0;box-sizing:border-box;}
         body{font-family:'DM Sans',sans-serif;background:var(--cream);min-height:100vh;color:var(--ink);}
         body::before{content:'';position:fixed;inset:0;z-index:0;background:radial-gradient(circle at 90% 10%,rgba(201,168,76,0.12),transparent 55%),radial-gradient(circle at 5% 90%,rgba(196,98,45,0.08),transparent 50%);pointer-events:none;}
@@ -51,7 +51,17 @@
         .section-card{background:white;border:1.5px solid var(--mist);border-radius:16px;overflow:hidden;}
         .section-head{background:var(--ink);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;}
         .section-head-title{font-size:13px;font-weight:800;color:#e8edf2;}
-        .section-head-right{font-size:10px;color:#4a5568;}
+        .section-head-right{font-size:10px;color:#8a95a5;}
+
+        /* Recherche */
+        .search-wrap{position:relative;padding:14px 20px;border-bottom:1px solid var(--mist);}
+        .search-wrap i.bi-search{position:absolute;left:34px;top:50%;transform:translateY(-50%);color:#c8d0da;pointer-events:none;}
+        .search-input{width:100%;padding:11px 40px 11px 38px;border:1.5px solid var(--border);border-radius:11px;font-size:12px;font-family:'DM Sans',sans-serif;color:var(--ink);background:var(--mist);transition:all 0.2s;}
+        .search-input:focus{outline:none;border-color:var(--gold);background:white;box-shadow:0 0 0 3px rgba(201,168,76,0.1);}
+        .search-clear{position:absolute;right:30px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;display:none;}
+        .search-count{font-size:10px;color:var(--muted);padding:8px 20px;display:none;border-bottom:1px solid var(--mist);background:#fafaf8;}
+        .no-result{display:none;text-align:center;padding:32px;color:var(--muted);font-size:12px;font-weight:600;}
+        .no-result i{display:block;font-size:1.6rem;margin-bottom:8px;opacity:0.5;}
 
         /* En-têtes table */
         .tbl-head{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 80px 100px;gap:8px;padding:10px 16px;background:#f8f9fa;border-bottom:1px solid var(--mist);}
@@ -86,6 +96,17 @@
         /* Bouton action */
         .btn-action{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;background:var(--ink);color:var(--gold);border:none;border-radius:8px;font-size:10px;font-weight:700;text-decoration:none;cursor:pointer;transition:all 0.2s;}
         .btn-action:hover{background:#1a2332;}
+
+        .empty-state{text-align:center;padding:40px;color:var(--muted);}
+        .empty-icon{font-size:2rem;margin-bottom:8px;opacity:0.4;}
+        .empty-text{font-size:13px;font-weight:600;}
+
+        @media(max-width:800px){
+            .stats-grid{grid-template-columns:1fr 1fr;}
+            .tbl-head{display:none;}
+            .eleve-row{grid-template-columns:1fr 1fr;}
+            .eleve-infos{grid-column:1/-1;}
+        }
     </style>
 </head>
 <body>
@@ -150,6 +171,17 @@
             <span class="section-head-title"><i class="bi bi-people"></i> &nbsp;Détail par élève</span>
             <span class="section-head-right">{{ scolarites|length }} enregistrements</span>
         </div>
+
+        {% if scolarites %}
+        <!-- Barre de recherche -->
+        <div class="search-wrap">
+            <i class="bi bi-search"></i>
+            <input type="text" id="searchEleve" class="search-input"
+                   placeholder="Rechercher un élève par nom, prénom, matricule, statut ou montant…" autocomplete="off">
+            <button type="button" class="search-clear" id="searchClear" title="Effacer"><i class="bi bi-x-circle-fill"></i></button>
+        </div>
+        <div class="search-count" id="searchCount"></div>
+
         <div class="tbl-head">
             <div>Élève</div>
             <div>Total</div>
@@ -158,6 +190,8 @@
             <div>Statut</div>
             <div>Action</div>
         </div>
+
+        <div id="elevesList">
         {% for s in scolarites | sort(attribute='montant_restant', reverse=true) %}
         <div class="eleve-row">
             <div class="eleve-infos">
@@ -193,13 +227,64 @@
                 </a>
             </div>
         </div>
-        {% else %}
-        <div style="text-align:center;padding:40px;color:var(--muted);">
-            <div style="font-size:2rem;margin-bottom:8px;opacity:0.4;">💳</div>
-            <div style="font-size:13px;font-weight:600;">Aucun frais de scolarité défini dans cette classe</div>
-        </div>
         {% endfor %}
+        </div>
+
+        <div class="no-result" id="noResult">
+            <i class="bi bi-search"></i>
+            Aucun élève ne correspond à votre recherche
+        </div>
+
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">💳</div>
+            <div class="empty-text">Aucun frais de scolarité défini dans cette classe</div>
+        </div>
+        {% endif %}
     </div>
 </div>
+
+<script>
+(function () {
+    const input = document.getElementById('searchEleve');
+    if (!input) return;
+
+    const rows = Array.from(document.querySelectorAll('#elevesList .eleve-row'));
+    const clearBtn = document.getElementById('searchClear');
+    const noResult = document.getElementById('noResult');
+    const countEl = document.getElementById('searchCount');
+
+    // Ignore accents et majuscules (soldé = solde, À payer = a payer)
+    const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    // Sans espaces ni séparateurs pour chercher un montant (15000 trouve 15,000)
+    const compact = s => s.replace(/[\s,.\u202f\u00a0]/g, '');
+
+    // Index calculé une seule fois
+    const index = rows.map(r => {
+        const t = norm(r.textContent.replace(/\s+/g, ' ').trim());
+        return { t: t, c: compact(t) };
+    });
+
+    function filter() {
+        const q = norm(input.value.trim());
+        const qc = compact(q);
+        let shown = 0;
+
+        rows.forEach((row, i) => {
+            const ok = !q || index[i].t.includes(q) || (qc && index[i].c.includes(qc));
+            row.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+
+        clearBtn.style.display = q ? 'block' : 'none';
+        noResult.style.display = (q && shown === 0) ? 'block' : 'none';
+        countEl.style.display = q ? 'block' : 'none';
+        countEl.textContent = shown + ' résultat(s) sur ' + rows.length;
+    }
+
+    input.addEventListener('input', filter);
+    clearBtn.addEventListener('click', () => { input.value = ''; filter(); input.focus(); });
+})();
+</script>
 </body>
 </html>
