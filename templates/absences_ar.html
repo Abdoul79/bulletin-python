@@ -28,7 +28,7 @@
         .hero::before{content:'';position:absolute;top:-50px;left:-50px;width:220px;height:220px;background:radial-gradient(circle,rgba(201,168,76,0.1),transparent 70%);border-radius:50%;}
         .hero-label{display:inline-flex;align-items:center;gap:6px;background:rgba(201,168,76,0.12);border:1px solid rgba(201,168,76,0.2);color:var(--gold);padding:4px 12px;border-radius:50px;font-size:11px;font-weight:700;margin-bottom:8px;}
         .hero-title{font-size:1.3rem;font-weight:800;color:#e8edf2;margin-bottom:2px;}
-        .hero-sub{font-size:12px;color:#4a5568;}
+        .hero-sub{font-size:12px;color:#8a95a5;}
 
         /* Navigation semaine */
         .date-nav{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
@@ -49,6 +49,17 @@
         .table-head-bar{background:var(--ink);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;}
         .table-head-title{font-size:13px;font-weight:800;color:#e8edf2;display:flex;align-items:center;gap:8px;}
         .date-badge{background:rgba(201,168,76,0.15);color:var(--gold);padding:4px 12px;border-radius:50px;font-size:11px;font-weight:700;}
+
+        /* Recherche (RTL : loupe à droite, bouton effacer à gauche) */
+        .search-wrap{position:relative;padding:14px 20px;border-bottom:1px solid var(--mist);}
+        .search-wrap i.bi-search{position:absolute;right:34px;top:50%;transform:translateY(-50%);color:#c8d0da;pointer-events:none;}
+        .search-input{width:100%;padding:11px 38px 11px 40px;border:1.5px solid var(--border);border-radius:11px;font-size:13px;font-family:'Cairo',sans-serif;color:var(--ink);background:var(--mist);transition:all 0.2s;text-align:right;direction:rtl;}
+        .search-input:focus{outline:none;border-color:var(--gold);background:white;box-shadow:0 0 0 3px rgba(201,168,76,0.1);}
+        .search-input::placeholder{color:#a9b2bd;}
+        .search-clear{position:absolute;left:30px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;display:none;}
+        .search-count{font-size:11px;color:var(--muted);padding:8px 20px;display:none;border-bottom:1px solid var(--mist);background:#fafaf8;text-align:right;}
+        .no-result{display:none;text-align:center;padding:32px;color:var(--muted);font-size:13px;font-weight:600;}
+        .no-result i{display:block;font-size:1.6rem;margin-bottom:8px;opacity:0.5;}
 
         .abs-table{width:100%;border-collapse:collapse;}
         .abs-table th{padding:10px 14px;font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;background:#f8f9fa;border-bottom:1px solid var(--border);text-align:center;}
@@ -175,6 +186,17 @@
                 </span>
             </div>
 
+            {% if eleves %}
+            <!-- شريط البحث (بدون name : لا يُرسل أبداً مع النموذج) -->
+            <div class="search-wrap">
+                <i class="bi bi-search"></i>
+                <input type="text" id="searchEleve" class="search-input"
+                       placeholder="ابحث عن تلميذ بالاسم أو العائلة أو رقم التسجيل…" autocomplete="off">
+                <button type="button" class="search-clear" id="searchClear" title="مسح"><i class="bi bi-x-circle-fill"></i></button>
+            </div>
+            <div class="search-count" id="searchCount"></div>
+            {% endif %}
+
             <table class="abs-table">
                 <thead>
                     <tr>
@@ -186,7 +208,7 @@
                         <th style="width:20%;">التبرير</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="elevesBody">
                 {% for eleve in eleves %}
                 {% set ab = absences_jour.get(eleve.id) %}
                 {% set is_matin = ab.matin if ab else false %}
@@ -194,7 +216,7 @@
                 {% set is_just  = ab.justifiee if ab else false %}
                 {% set motif_v  = ab.motif if ab else '' %}
                 {% set stats    = stats_mois.get(eleve.id, {}) %}
-                <tr id="row-{{ eleve.id }}">
+                <tr id="row-{{ eleve.id }}" class="eleve-row">
                     <td>
                         <div class="eleve-cell">
                             <div class="eleve-av">{{ eleve.prenom[0] }}{{ eleve.nom[0] }}</div>
@@ -263,7 +285,8 @@
                                class="motif-input {% if is_just %}show{% endif %}"
                                value="{{ motif_v }}" placeholder="السبب...">
                         {% else %}
-                        <label class="just-label" style="opacity:0.3;pointer-events:none;">
+                        {# id ajouté : sans lui, cocher une absence pour un élève présent provoquait une erreur JavaScript #}
+                        <label class="just-label" id="lbl-just-{{ eleve.id }}" style="opacity:0.3;pointer-events:none;">
                             <input type="checkbox" name="justifie_{{ eleve.id }}" id="cb-just-{{ eleve.id }}" disabled>
                             <i class="bi bi-circle"></i>
                             مبرر
@@ -276,6 +299,11 @@
                 {% endfor %}
                 </tbody>
             </table>
+
+            <div class="no-result" id="noResult">
+                <i class="bi bi-search"></i>
+                لا يوجد تلميذ يطابق بحثك
+            </div>
 
             <!-- شريط الملخص والحفظ -->
             <div class="recap-bar">
@@ -354,6 +382,7 @@ function toggleJust(eleveId) {
     motif.className = 'motif-input' + (cb.checked ? ' show' : '');
 }
 
+// Le récapitulatif compte TOUS les élèves, même ceux masqués par la recherche
 function updateRecap() {
     let absents = 0, journees = 0;
     document.querySelectorAll('[id^="cb-matin-"]').forEach(cb => {
@@ -370,6 +399,53 @@ function updateRecap() {
 }
 updateRecap();
 
+// ── البحث عن تلميذ ──
+// Les lignes masquées restent dans le formulaire : « حفظ » envoie toujours toute la classe.
+(function () {
+    const input = document.getElementById('searchEleve');
+    if (!input) return;
+
+    const rows = Array.from(document.querySelectorAll('#elevesBody .eleve-row'));
+    const clearBtn = document.getElementById('searchClear');
+    const noResult = document.getElementById('noResult');
+    const countEl = document.getElementById('searchCount');
+
+    // Normalisation : minuscules, accents latins, diacritiques arabes (تشكيل)، تطويل،
+    // توحيد الألف (أ إ آ ← ا) والياء (ى ← ي)، وتحويل الأرقام العربية-الهندية إلى 0-9
+    const norm = s => s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
+    // On n'indexe que la cellule « التلميذ » (nom + matricule)
+    const index = rows.map(r => {
+        const cell = r.querySelector('.eleve-cell');
+        return norm((cell ? cell.textContent : '').replace(/\s+/g, ' ').trim());
+    });
+
+    function filter() {
+        const q = norm(input.value.trim());
+        let shown = 0;
+        rows.forEach((row, i) => {
+            const ok = !q || index[i].includes(q);
+            row.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+        clearBtn.style.display = q ? 'block' : 'none';
+        noResult.style.display = (q && shown === 0) ? 'block' : 'none';
+        countEl.style.display = q ? 'block' : 'none';
+        countEl.textContent = shown + ' نتيجة من أصل ' + rows.length;
+    }
+
+    input.addEventListener('input', filter);
+    // Touche Entrée : ne pas envoyer le formulaire par erreur
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    clearBtn.addEventListener('click', () => { input.value = ''; filter(); input.focus(); });
+})();
 </script>
 </body>
 </html>
