@@ -28,7 +28,7 @@
         .hero::before{content:'';position:absolute;top:-50px;right:-50px;width:220px;height:220px;background:radial-gradient(circle,rgba(201,168,76,0.1),transparent 70%);border-radius:50%;}
         .hero-label{display:inline-flex;align-items:center;gap:6px;background:rgba(201,168,76,0.12);border:1px solid rgba(201,168,76,0.2);color:var(--gold);padding:4px 12px;border-radius:50px;font-size:10px;font-weight:700;margin-bottom:8px;}
         .hero-title{font-size:1.3rem;font-weight:800;color:#e8edf2;margin-bottom:2px;}
-        .hero-sub{font-size:11px;color:#4a5568;}
+        .hero-sub{font-size:11px;color:#8a95a5;}
 
         /* Navigation dates */
         .date-nav{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
@@ -51,6 +51,17 @@
         .table-head-bar{background:var(--ink);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;}
         .table-head-title{font-size:13px;font-weight:800;color:#e8edf2;display:flex;align-items:center;gap:8px;}
         .date-badge{background:rgba(201,168,76,0.15);color:var(--gold);padding:4px 12px;border-radius:50px;font-size:11px;font-weight:700;}
+
+        /* Recherche */
+        .search-wrap{position:relative;padding:14px 20px;border-bottom:1px solid var(--mist);}
+        .search-wrap i.bi-search{position:absolute;left:34px;top:50%;transform:translateY(-50%);color:#c8d0da;pointer-events:none;}
+        .search-input{width:100%;padding:11px 40px 11px 38px;border:1.5px solid var(--border);border-radius:11px;font-size:12px;font-family:'DM Sans',sans-serif;color:var(--ink);background:var(--mist);transition:all 0.2s;}
+        .search-input:focus{outline:none;border-color:var(--gold);background:white;box-shadow:0 0 0 3px rgba(201,168,76,0.1);}
+        .search-input::placeholder{color:#a9b2bd;}
+        .search-clear{position:absolute;right:30px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;display:none;}
+        .search-count{font-size:10px;color:var(--muted);padding:8px 20px;display:none;border-bottom:1px solid var(--mist);background:#fafaf8;}
+        .no-result{display:none;text-align:center;padding:32px;color:var(--muted);font-size:12px;font-weight:600;}
+        .no-result i{display:block;font-size:1.6rem;margin-bottom:8px;opacity:0.5;}
 
         /* Table */
         .abs-table{width:100%;border-collapse:collapse;}
@@ -191,6 +202,17 @@
                 </span>
             </div>
 
+            {% if eleves %}
+            <!-- Barre de recherche (sans attribut name : jamais envoyée avec le formulaire) -->
+            <div class="search-wrap">
+                <i class="bi bi-search"></i>
+                <input type="text" id="searchEleve" class="search-input"
+                       placeholder="Rechercher un élève par nom, prénom ou matricule…" autocomplete="off">
+                <button type="button" class="search-clear" id="searchClear" title="Effacer"><i class="bi bi-x-circle-fill"></i></button>
+            </div>
+            <div class="search-count" id="searchCount"></div>
+            {% endif %}
+
             <table class="abs-table">
                 <thead>
                     <tr>
@@ -210,7 +232,7 @@
                 {% set is_just  = ab.justifiee if ab else false %}
                 {% set motif_v  = ab.motif if ab else '' %}
                 {% set stats    = stats_mois.get(eleve.id, {}) %}
-                <tr id="row-{{ eleve.id }}">
+                <tr id="row-{{ eleve.id }}" class="eleve-row">
                     <!-- Nom -->
                     <td>
                         <div class="eleve-cell">
@@ -294,6 +316,11 @@
                 </tbody>
             </table>
 
+            <div class="no-result" id="noResult">
+                <i class="bi bi-search"></i>
+                Aucun élève ne correspond à votre recherche
+            </div>
+
             <!-- Récap + bouton save -->
             <div class="recap-bar">
                 <div class="recap-item">
@@ -374,6 +401,7 @@ function toggleJust(eleveId) {
     motif.className = 'motif-input' + (cb.checked ? ' show' : '');
 }
 
+// Le récapitulatif compte TOUS les élèves, même ceux masqués par la recherche
 function updateRecap() {
     let absents = 0, journees = 0;
     document.querySelectorAll('[id^="cb-matin-"]').forEach(cb => {
@@ -388,6 +416,46 @@ function updateRecap() {
     document.getElementById('recap-journees').textContent = journees;
     document.getElementById('recap-presents').textContent = total - absents;
 }
+
+// ── Recherche d'un élève ──
+// Les lignes masquées restent dans le formulaire : « Enregistrer » envoie toujours toute la classe.
+(function () {
+    const input = document.getElementById('searchEleve');
+    if (!input) return;
+
+    const rows = Array.from(document.querySelectorAll('#elevesBody .eleve-row'));
+    const clearBtn = document.getElementById('searchClear');
+    const noResult = document.getElementById('noResult');
+    const countEl = document.getElementById('searchCount');
+
+    // Ignore accents et majuscules (Éric = eric)
+    const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    // On n'indexe que la cellule « Élève » (nom + matricule), pas les libellés « Avant midi », « Justifiée »…
+    const index = rows.map(r => {
+        const cell = r.querySelector('.eleve-cell');
+        return norm((cell ? cell.textContent : '').replace(/\s+/g, ' ').trim());
+    });
+
+    function filter() {
+        const q = norm(input.value.trim());
+        let shown = 0;
+        rows.forEach((row, i) => {
+            const ok = !q || index[i].includes(q);
+            row.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+        clearBtn.style.display = q ? 'block' : 'none';
+        noResult.style.display = (q && shown === 0) ? 'block' : 'none';
+        countEl.style.display = q ? 'block' : 'none';
+        countEl.textContent = shown + ' résultat(s) sur ' + rows.length;
+    }
+
+    input.addEventListener('input', filter);
+    // Touche Entrée : ne pas envoyer le formulaire par erreur
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    clearBtn.addEventListener('click', () => { input.value = ''; filter(); input.focus(); });
+})();
 
 // Init
 updateRecap();
