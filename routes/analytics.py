@@ -5,7 +5,9 @@ Blueprint analytique — statistiques avancées EduBulletin
 Règles de calcul (identiques aux bulletins PDF) :
   - seules les notes ACTIVES comptent (les notes « suspendues » sont ignorées) ;
   - seuls les élèves NON archivés comptent ;
-  - moyenne d'un élève sur un trimestre = moyenne de ses notes du trimestre ;
+  - moyenne d'un élève sur un trimestre = moyenne de ses notes du trimestre,
+    pondérée par le coefficient de chaque matière SI l'école a activé cette
+    option (Ecole.coefficients_actifs) ; sinon moyenne simple, comme avant ;
   - moyenne annuelle d'un élève = moyenne de ses moyennes trimestrielles disponibles ;
   - moyenne d'une matière = notes des élèves de CETTE classe uniquement
     (la matière étant partagée par toute l'école, on ne mélange jamais les classes).
@@ -14,16 +16,12 @@ Les statistiques de toutes les classes sont calculées avec quelques requêtes g
 """
 from collections import defaultdict
 
-from flask import Blueprint, render_template, abort, session
+from flask import Blueprint, render_template, abort, session, send_file
 from sqlalchemy import func
 
 from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Note
 from utils import login_required      # redirige vers auth.login si non connecté
-
-
-from flask import send_file
 from certificat_pdf import generer_certificats
-
 
 analytics_bp = Blueprint('analytics', __name__)
 
@@ -67,15 +65,54 @@ def _mention(moy):
     return 'Insuffisant'
 
 
-def _charger_stats(classe_ids):
+def moyenne_ponderee(notes_par_matiere, coefficients, actifs):
     """
-    Charge, en 5 requêtes, tout ce qu'il faut pour les classes demandées.
+    Moyenne d'un ensemble de notes, pondérée par coefficient si `actifs` est vrai.
+
+    notes_par_matiere : {matiere_id: note}
+    coefficients      : {matiere_id: coefficient}      (1.0 par défaut si absent)
+    actifs            : bool — si False, moyenne simple (comportement historique, inchangé)
+    """
+    if not notes_par_matiere:
+        return 0.0
+    if not actifs:
+        return round(sum(notes_par_matiere.values()) / len(notes_par_matiere), 2)
+    total_pts = total_coef = 0.0
+    for mid, note in notes_par_matiere.items():
+        coef = coefficients.get(mid) or 1.0
+        total_pts += note * coef
+        total_coef += coef
+    return round(total_pts / total_coef, 2) if total_coef else 0.0
+
+
+def _coefficients_par_classe(classe_ids):
+    """
+    {(classe_id, matiere_id): coefficient} en UNE requête.
+    Si une matière a plusieurs créneaux dans la classe (plusieurs séances par
+    semaine), on prend le plus grand coefficient défini parmi eux : en usage
+    normal ils sont tous égaux, donc max() est juste un choix déterministe.
+    """
+    if not classe_ids:
+        return {}
+    return {(cid, mid): float(coef or 1) for cid, mid, coef in
+            db.session.query(Creneau.classe_id, Creneau.matiere_id, func.max(Creneau.coefficient))
+            .filter(Creneau.classe_id.in_(classe_ids))
+            .group_by(Creneau.classe_id, Creneau.matiere_id).all()}
+
+
+def _charger_stats(classe_ids, coefficients_actifs=False):
+    """
+    Charge, en quelques requêtes groupées, tout ce qu'il faut pour les classes
+    demandées (au lieu d'une requête par élève, matière et trimestre).
 
     Retourne un dict :
       eleves        {classe_id: [Eleve non archivés, triés par nom]}
       matieres      {classe_id: [Matiere de la classe (via ses créneaux), triées par nom]}
-      moy_eleve     {eleve_id: {'T1': moyenne, ...}}             (trimestres ayant des notes)
-      moy_mat_trim  {(classe_id, matiere_id): {'T1': moyenne, ...}}
+      moy_eleve     {eleve_id: {'T1': moyenne, ...}}             (trimestres ayant des notes,
+                    pondérée par coefficient si coefficients_actifs)
+      moy_mat_trim  {(classe_id, matiere_id): {'T1': moyenne, ...}}  (moyenne simple de la matière,
+                    le coefficient ne s'applique qu'à la moyenne GÉNÉRALE d'un élève, jamais à la
+                    moyenne de la matière elle-même)
       moy_mat_all   {(classe_id, matiere_id): moyenne de toutes les notes}
     """
     out = {'eleves': defaultdict(list), 'matieres': defaultdict(list),
@@ -104,13 +141,27 @@ def _charger_stats(classe_ids):
               Note.statut == 'active', Note.trimestre.in_(TRIMS))
 
     # 3) Moyenne de chaque élève par trimestre
-    for eid, trim, moyenne in (db.session.query(Note.eleve_id, Note.trimestre, func.avg(Note.note))
-                               .join(Eleve, Eleve.id == Note.eleve_id)
-                               .filter(*filtre)
-                               .group_by(Note.eleve_id, Note.trimestre).all()):
-        out['moy_eleve'].setdefault(eid, {})[trim] = float(moyenne)
+    #    Pondérée par coefficient si l'école a activé l'option : on a alors besoin
+    #    de la note de CHAQUE matière (pas juste d'une moyenne SQL), donc on charge
+    #    les notes brutes et on pondère en Python.
+    coefficients = _coefficients_par_classe(classe_ids) if coefficients_actifs else {}
 
-    # 4) Moyenne de chaque matière par trimestre, dans chaque classe
+    notes_brutes = (db.session.query(Eleve.id, Eleve.classe_id, Note.trimestre,
+                                     Note.matiere_id, Note.note)
+                    .join(Eleve, Eleve.id == Note.eleve_id)
+                    .filter(*filtre).all())
+
+    par_eleve_trim = defaultdict(dict)   # (eleve_id, trimestre) -> {matiere_id: note}
+    for eid, cid, trim, mid, note in notes_brutes:
+        par_eleve_trim[(eid, trim, cid)][mid] = note
+
+    for (eid, trim, cid), notes_par_matiere in par_eleve_trim.items():
+        coefs_classe = {mid: coefficients.get((cid, mid), 1.0) for mid in notes_par_matiere}
+        moyenne = moyenne_ponderee(notes_par_matiere, coefs_classe, coefficients_actifs)
+        out['moy_eleve'].setdefault(eid, {})[trim] = moyenne
+
+    # 4) Moyenne de chaque matière par trimestre, dans chaque classe (moyenne simple :
+    #    le coefficient pondère la moyenne GÉNÉRALE d'un élève, pas la moyenne de la matière)
     for classe_id, mid, trim, moyenne in (db.session.query(Eleve.classe_id, Note.matiere_id,
                                                            Note.trimestre, func.avg(Note.note))
                                           .join(Eleve, Eleve.id == Note.eleve_id)
@@ -147,7 +198,7 @@ def _classer_eleves(eleves, moy_eleve):
 def dashboard_analytics():
     ecole   = get_ecole()
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
-    data    = _charger_stats([c.id for c in classes])
+    data    = _charger_stats([c.id for c in classes], ecole.coefficients_actifs)
 
     stats_classes = []
 
@@ -175,7 +226,7 @@ def dashboard_analytics():
         mat_faible = mat_stats[0] if mat_stats else None
         mat_forte  = mat_stats[-1] if mat_stats else None
 
-                # Distinctions par mention (même règle que les bulletins : _mention)
+        # Distinctions par mention (même règle que les bulletins : _mention)
         classes_triees = sorted(avec_notes, key=lambda x: x[1], reverse=True)
         excellence = [{'eleve': e, 'moyenne': moy} for e, moy in classes_triees
                       if _mention(moy) == 'Très bien']
@@ -214,6 +265,7 @@ def dashboard_analytics():
         total_reussis=total_reussis,
         taux_global=taux_global,
         moy_ecole=moy_ecole,
+        coefficients_actifs=ecole.coefficients_actifs,
     )
 
 
@@ -229,7 +281,7 @@ def analytics_classe(classe_id):
     if classe.ecole_id != ecole.id:
         abort(403)
 
-    data     = _charger_stats([classe.id])
+    data     = _charger_stats([classe.id], ecole.coefficients_actifs)
     eleves   = data['eleves'].get(classe.id, [])
     matieres = data['matieres'].get(classe.id, [])
 
@@ -250,6 +302,7 @@ def analytics_classe(classe_id):
     eleves_data.sort(key=lambda x: x['moy_ann'], reverse=True)
 
     # Stats par matière (élèves de CETTE classe uniquement)
+    coefs = _coefficients_par_classe([classe.id])     # une seule requête, hors de la boucle
     matieres_stats = []
     for mat in matieres:
         cle   = (classe.id, mat.id)
@@ -260,6 +313,7 @@ def analytics_classe(classe_id):
             'T2': round(trims.get('T2', 0.0), 2),
             'T3': round(trims.get('T3', 0.0), 2),
             'moyenne': round(data['moy_mat_all'].get(cle, 0.0), 2),
+            'coefficient': coefs.get(cle, 1.0),
         })
     matieres_stats.sort(key=lambda x: x['moyenne'])
 
@@ -277,6 +331,7 @@ def analytics_classe(classe_id):
         class_trim=class_trim,
         nb_admis=nb_admis,
         nb_recale=nb_recale,
+        coefficients_actifs=ecole.coefficients_actifs,
     )
 
 
@@ -320,7 +375,7 @@ def cartes_classe(classe_id):
 def rapport_annuel():
     ecole   = get_ecole()
     classes = Classe.query.filter_by(ecole_id=ecole.id).all()
-    data    = _charger_stats([c.id for c in classes])
+    data    = _charger_stats([c.id for c in classes], ecole.coefficients_actifs)
 
     rapport_classes = []
 
@@ -390,12 +445,13 @@ def rapport_annuel():
         total_admis=total_admis,
         taux_global=taux_global,
         moy_generale=moy_generale,
+        coefficients_actifs=ecole.coefficients_actifs,
     )
 
 
-def _laureats(classe_id):
+def _laureats(classe_id, coefficients_actifs=False):
     """Élèves de la classe distingués, du meilleur au moins bon (excellence d'abord)."""
-    data = _charger_stats([classe_id])
+    data = _charger_stats([classe_id], coefficients_actifs)
     laureats = []
     for e in data['eleves'].get(classe_id, []):
         trims = data['moy_eleve'].get(e.id)
@@ -434,7 +490,7 @@ def _envoyer_pdf(buf, nom_fichier):
 def certificats_classe(classe_id):
     """Tous les certificats de la classe en un seul PDF (une page par élève)."""
     ecole, classe = _classe_autorisee(classe_id)
-    laureats = _laureats(classe.id)
+    laureats = _laureats(classe.id, ecole.coefficients_actifs)
     if not laureats:
         abort(404)
     langue = 'ar' if is_arabe(ecole) else 'fr'
@@ -450,9 +506,11 @@ def certificat_eleve(eleve_id):
     if eleve.archive:
         abort(404)
     ecole, classe = _classe_autorisee(eleve.classe_id)
-    laureat = next((l for l in _laureats(classe.id) if l['eleve_id'] == eleve.id), None)
+    laureat = next((l for l in _laureats(classe.id, ecole.coefficients_actifs)
+                    if l['eleve_id'] == eleve.id), None)
     if not laureat:
         abort(404)
     langue = 'ar' if is_arabe(ecole) else 'fr'
     return _envoyer_pdf(generer_certificats(ecole, classe, [laureat], langue),
                         f"certificat_{eleve.nom}_{eleve.prenom}.pdf")
+

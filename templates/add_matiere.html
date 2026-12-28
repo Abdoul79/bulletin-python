@@ -43,6 +43,18 @@
         .hero h1 em { font-style:italic; color:var(--gold-light); }
         .hero-sub { color:#8a95a5; font-size:0.9rem; }
 
+        /* ── Interrupteur coefficients (désactivé par défaut) ── */
+        .coef-toggle-row { position:relative; z-index:1; margin-top:16px; }
+        .coef-toggle-label { display:inline-flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
+        .coef-switch { position:relative; width:38px; height:22px; flex-shrink:0; }
+        .coef-switch input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+        .coef-switch-track { position:absolute; inset:0; background:rgba(255,255,255,0.15); border-radius:50px; transition:background 0.2s; }
+        .coef-switch input:checked + .coef-switch-track { background:var(--gold); }
+        .coef-switch-thumb { position:absolute; top:2px; left:2px; width:18px; height:18px; background:#e8edf2; border-radius:50%; transition:transform 0.2s; }
+        .coef-switch input:checked ~ .coef-switch-thumb { transform:translateX(16px); }
+        .coef-toggle-text { font-size:0.82rem; color:#c8d0da; }
+        .coef-toggle-text strong { color:#e8edf2; }
+
         .form-card { background:white; border:1px solid var(--border); border-radius:24px; padding:36px; margin-bottom:32px; animation:fadeUp 0.6s ease 0.1s both; }
         .form-card-header { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
         .form-card-icon { width:42px; height:42px; background:var(--ink); border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:1.1rem; }
@@ -50,6 +62,7 @@
         .form-card-sub { color:var(--text-muted); font-size:0.83rem; }
 
         .form-row { display:grid; gap:14px; grid-template-columns:2fr 1.8fr 1fr 1fr 1fr auto; align-items:end; }
+        .form-row.with-coef { grid-template-columns:0.8fr 1.8fr 1.6fr 0.9fr 0.9fr 0.9fr auto; }
         .field label { display:block; font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; }
         .field input, .field select {
             width:100%; background:var(--mist); border:1.5px solid var(--border); border-radius:12px;
@@ -106,11 +119,12 @@
         .matiere-item:not(:last-child) { border-bottom:1px solid var(--mist); }
         .matiere-item:hover { background:rgba(201,168,76,0.04); }
         .matiere-info { flex:1; min-width:0; }
-        .matiere-name { font-weight:700; color:var(--ink); font-size:0.9rem; margin-bottom:3px; }
+        .matiere-name { font-weight:700; color:var(--ink); font-size:0.9rem; margin-bottom:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
         .matiere-prof { font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
 
         .prof-badge-registered { background:rgba(99,102,241,0.1); color:#4f46e5; border-radius:6px; padding:1px 7px; font-size:0.68rem; font-weight:700; }
         .prof-badge-libre { background:rgba(201,168,76,0.1); color:#7a5c10; border-radius:6px; padding:1px 7px; font-size:0.68rem; font-weight:700; }
+        .coef-badge { background:rgba(79,70,229,0.1); color:#4338ca; border-radius:6px; padding:1px 8px; font-size:0.7rem; font-weight:800; }
 
         .matiere-right { display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex-shrink:0; }
         .time-badge { background:var(--ink); color:var(--gold); border-radius:8px; padding:4px 10px; font-size:0.78rem; font-weight:700; }
@@ -143,11 +157,11 @@
             .navbar { padding:0 20px; }
             .page-content { padding:24px 16px; }
             .hero { padding:32px 24px; }
-            .form-row { grid-template-columns:1fr 1fr; }
+            .form-row, .form-row.with-coef { grid-template-columns:1fr 1fr; }
             .days-grid { grid-template-columns:1fr 1fr; }
         }
         @media (max-width:600px) {
-            .form-row { grid-template-columns:1fr; }
+            .form-row, .form-row.with-coef { grid-template-columns:1fr; }
             .days-grid { grid-template-columns:1fr; }
         }
     </style>
@@ -194,6 +208,24 @@
         <div class="hero-label"><i class="bi bi-calendar3"></i> Emploi du temps</div>
         <h1>{{ classe.nom }}<br><em>Emploi du temps {{ classe.annee_scolaire }}</em></h1>
         <p class="hero-sub">Choisissez une matière du catalogue, puis son professeur et son créneau horaire.</p>
+
+        <!-- ── Interrupteur : coefficients par matière (désactivé par défaut) ── -->
+        <div class="coef-toggle-row">
+            <form method="POST" action="{{ url_for('matiere.toggle_coefficients') }}" id="coefToggleForm">
+                <label class="coef-toggle-label">
+                    <span class="coef-switch">
+                        <input type="checkbox" {{ 'checked' if coefficients_actifs else '' }}
+                               onchange="document.getElementById('coefToggleForm').submit()">
+                        <span class="coef-switch-track"></span>
+                        <span class="coef-switch-thumb"></span>
+                    </span>
+                    <span class="coef-toggle-text">
+                        <strong>Coefficients par matière</strong>
+                        — {{ 'activés : les moyennes tiendront compte du coefficient de chaque matière' if coefficients_actifs else 'désactivés : toutes les matières comptent à égalité dans la moyenne' }}
+                    </span>
+                </label>
+            </form>
+        </div>
     </div>
 
     <!-- Formulaire -->
@@ -212,7 +244,16 @@
             {# Champ caché qui reçoit le nom final du professeur #}
             <input type="hidden" name="professeur" id="professeurFinal">
 
-            <div class="form-row">
+            <div class="form-row {{ 'with-coef' if coefficients_actifs else '' }}">
+                {% if coefficients_actifs %}
+                <!-- Coefficient (fonctionnalité optionnelle, activée par l'interrupteur ci-dessus) -->
+                <div class="field">
+                    <label>Coefficient</label>
+                    <input type="number" name="coefficient" id="coefficient"
+                           min="0.5" max="20" step="0.5" value="1" placeholder="1" required>
+                </div>
+                {% endif %}
+
                 <!-- Matière (catalogue de l'école) -->
                 <div class="field">
                     <label>Matière</label>
@@ -220,7 +261,7 @@
                         <select name="matiere_id" id="matiereSelect" required>
                             <option value="">— Choisir une matière —</option>
                             {% for mat in catalogue %}
-                            <option value="{{ mat.id }}">{{ mat.nom }}</option>
+                            <option value="{{ mat.id }}"{% if mat.id in coefs_matieres %} data-coef="{{ '%g'|format(coefs_matieres[mat.id]) }}"{% endif %}>{{ mat.nom }}</option>
                             {% endfor %}
                         </select>
                         <i class="bi bi-chevron-down select-icon"></i>
@@ -343,7 +384,12 @@
 
                         <div class="matiere-item">
                             <div class="matiere-info">
-                                <div class="matiere-name">{{ c.matiere.nom }}</div>
+                                <div class="matiere-name">
+                                    {% if coefficients_actifs %}
+                                    <span class="coef-badge" title="Coefficient">{{ '%g'|format(coefs_matieres.get(c.matiere_id, 1)) }}</span>
+                                    {% endif %}
+                                    <span class="matiere-nom">{{ c.matiere.nom }}</span>
+                                </div>
                                 {% if c.professeur %}
                                 <div class="matiere-prof">
                                     <i class="bi bi-person" style="color:var(--gold);font-size:0.7rem;"></i>
@@ -369,6 +415,7 @@
                                             data-jour="{{ c.jour or '' }}"
                                             data-heure="{{ c.heure.strftime('%H:%M') if c.heure else '' }}"
                                             data-duree="{{ '%g'|format(c.duree or 1) }}"
+                                            data-coefficient="{{ '%g'|format(coefs_matieres.get(c.matiere_id, 1)) }}"
                                             title="Modifier">
                                         <i class="bi bi-pencil"></i>
                                     </button>
@@ -490,6 +537,17 @@
         document.getElementById('professeurFinal').value = profNom || '';
     }
 
+    // ── Coefficient : reprendre celui de la matière si elle est déjà dans la classe ──
+    // (sans jamais écraser une valeur tapée à la main)
+    const coefInput = document.getElementById('coefficient');
+    let coefSaisi = false;
+    if (coefInput) {
+        coefInput.addEventListener('input', () => { coefSaisi = true; });
+        document.getElementById('matiereSelect').addEventListener('change', e => {
+            if (!coefSaisi) coefInput.value = e.target.selectedOptions[0].dataset.coef || '1';
+        });
+    }
+
     // ── Reset formulaire ──
     document.getElementById('resetFormBtn').addEventListener('click', () => {
         document.getElementById('matiereForm').reset();
@@ -497,6 +555,8 @@
         document.getElementById('formAction').value = 'add';
         document.getElementById('creneauId').value = '';
         setProfEdit('');
+        if (coefInput) coefInput.value = '1';
+        coefSaisi = false;
         document.getElementById('resetFormBtn').classList.remove('visible');
     });
 
@@ -511,6 +571,8 @@
             document.getElementById('heure').value = btn.dataset.heure;
             document.getElementById('duree').value = btn.dataset.duree;
             setProfEdit(btn.dataset.professeur || '');
+            if (coefInput) coefInput.value = btn.dataset.coefficient || '1';
+            coefSaisi = false;
 
             document.getElementById('resetFormBtn').classList.add('visible');
             document.getElementById('matiereSelect').focus();
@@ -533,6 +595,7 @@
     document.getElementById('exportPdf').addEventListener('click', () => {
         const cn = "{{ classe.nom }}";
         const an = "{{ classe.annee_scolaire }}";
+        const avecCoef = {{ 'true' if coefficients_actifs else 'false' }};
         const jours = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
         let content = `<h2 style="text-align:center;font-family:Georgia,serif;color:#0d1117;">Emploi du temps — ${cn}</h2>
                        <p style="text-align:center;color:#6b7685;margin-bottom:24px;">Année scolaire : ${an}</p>`;
@@ -541,11 +604,12 @@
             document.querySelectorAll('.day-card').forEach(card => {
                 if (card.querySelector('.day-name')?.textContent.trim() === jour) {
                     card.querySelectorAll('.matiere-item').forEach(item => {
-                        const nom  = item.querySelector('.matiere-name')?.textContent.trim() || '';
+                        const nom  = item.querySelector('.matiere-nom')?.textContent.trim() || '';
+                        const coef = item.querySelector('.coef-badge')?.textContent.trim() || '1';
                         const prof = item.querySelector('.matiere-prof')?.textContent.trim().replace(/👨‍🏫.*|Enregistré|Externe/g,'').trim() || '–';
                         const time = item.querySelector('.time-badge')?.textContent.trim() || '–';
                         const dur  = item.querySelector('.dur-badge')?.textContent.trim() || '–';
-                        if (nom) lignes.push({nom, prof, time, dur});
+                        if (nom) lignes.push({nom, coef, prof, time, dur});
                     });
                 }
             });
@@ -554,10 +618,10 @@
                             <table border="1" cellpadding="8" width="100%"
                                    style="border-collapse:collapse;margin-bottom:16px;font-family:Arial,sans-serif;">
                             <thead><tr style="background:#0d1117;color:white;">
-                                <th>Matière</th><th>Professeur</th><th>Heure</th><th>Durée</th>
+                                ${avecCoef ? '<th>Coef.</th>' : ''}<th>Matière</th><th>Professeur</th><th>Heure</th><th>Durée</th>
                             </tr></thead><tbody>`;
                 lignes.forEach(m => {
-                    content += `<tr><td>${m.nom}</td><td>${m.prof}</td><td>${m.time}</td><td>${m.dur}</td></tr>`;
+                    content += `<tr>${avecCoef ? `<td>${m.coef}</td>` : ''}<td>${m.nom}</td><td>${m.prof}</td><td>${m.time}</td><td>${m.dur}</td></tr>`;
                 });
                 content += `</tbody></table>`;
             }

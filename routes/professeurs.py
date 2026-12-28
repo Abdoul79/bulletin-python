@@ -69,6 +69,10 @@ _FLASH_AR = [
     (r'^Affectation supprimée\.$', 'تم حذف التعيين.'),
     (r'^Email ou mot de passe incorrect\.$', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'),
     (r'^Votre compte est désactivé\. Contactez votre école\.$', 'حسابك معطل. اتصل بمدرستك.'),
+    (r'^Mot de passe actuel incorrect\.$', 'كلمة المرور الحالية غير صحيحة.'),
+    (r'^Les deux mots de passe ne sont pas identiques\.$', 'كلمتا المرور غير متطابقتين.'),
+    (r"^Le nouveau mot de passe doit être différent de l'ancien\.$", 'يجب أن تكون كلمة المرور الجديدة مختلفة عن القديمة.'),
+    (r'^Votre mot de passe a été modifié\.$', 'تم تغيير كلمة المرور بنجاح.'),
     (r'^Bienvenue, (.+) !$', 'مرحباً، {0}!'),
     (r"^Vous n'êtes pas autorisé à saisir des notes pour cette matière\.$", 'غير مصرح لك بإدخال نقاط هذه المادة.'),
     (r'^Notes (.+) — (.+) enregistrées\.$', 'تم حفظ نقاط {0} — {1}.'),
@@ -108,6 +112,11 @@ def prof_login_required(f):
     def decorated(*args, **kwargs):
         if 'professeur_id' not in session:
             return redirect(url_for('professeurs.prof_login'))
+        # Mot de passe provisoire (donné par l'école) : aucune page de l'espace
+        # professeur n'est accessible tant qu'il n'a pas été changé
+        prof = db.session.get(Professeur, session['professeur_id'])
+        if prof and prof.doit_changer_mdp:
+            return redirect(url_for('professeurs.prof_changer_mdp'))
         return f(*args, **kwargs)
     return decorated
 
@@ -150,7 +159,8 @@ def gerer_professeurs():
                     ecole_id=ecole.id,
                     nom=nom, prenom=prenom,
                     email=email, telephone=tel,
-                    mot_de_passe=generate_password_hash(password)
+                    mot_de_passe=generate_password_hash(password),
+                    doit_changer_mdp=True      # à changer à la première connexion
                 )
                 db.session.add(prof)
                 db.session.commit()
@@ -187,6 +197,7 @@ def gerer_professeurs():
                 flash(erreurs[0], "error")
             else:
                 prof.mot_de_passe = generate_password_hash(new_password)
+                prof.doit_changer_mdp = True   # de nouveau provisoire
                 db.session.commit()
                 security_log('prof_mdp_reinitialise', prof=prof.id)
                 flash(f"Mot de passe de {prof.nom_complet} réinitialisé.", "success")
@@ -325,10 +336,56 @@ def prof_login():
         start_session(**_langue_session(), professeur_id=prof.id,
                       professeur_nom=prof.nom_complet, user_type='professeur')
         security_log('prof_connexion_ok', prof=prof.id)
+        if prof.doit_changer_mdp:
+            return redirect(url_for('professeurs.prof_changer_mdp'))
         flash(f"Bienvenue, {prof.prenom} !", "success")
         return redirect(url_for('professeurs.prof_dashboard'))
 
     return render_template(tpl('prof_login.html', session.get('prof_lang') == 'ar'))
+
+
+@professeurs_bp.route('/prof/changer-mot-de-passe', methods=['GET', 'POST'])
+def prof_changer_mdp():
+    """
+    Changement du mot de passe, dans deux cas :
+      - OBLIGATOIRE : mot de passe provisoire (première connexion, ou après une
+        réinitialisation par l'école) ;
+      - VOLONTAIRE, depuis le tableau de bord : le mot de passe actuel est demandé.
+    Pas de @prof_login_required ici : il redirige vers cette page dans le 1er cas.
+    """
+    pid  = session.get('professeur_id')
+    prof = db.session.get(Professeur, pid) if pid else None
+    if not prof:
+        session.pop('professeur_id', None)
+        return redirect(url_for('professeurs.prof_login'))
+    obligatoire = prof.doit_changer_mdp
+
+    if request.method == 'POST':
+        nouveau      = request.form.get('nouveau', '')
+        confirmation = request.form.get('confirmation', '')
+        erreurs      = valider_mot_de_passe(nouveau, email=prof.email)
+
+        if not obligatoire and not check_password_safe(prof.mot_de_passe,
+                                                       request.form.get('actuel', '')):
+            security_log('prof_mdp_actuel_faux', prof=prof.id)
+            flash("Mot de passe actuel incorrect.", "error")
+        elif erreurs:
+            flash(erreurs[0], "error")
+        elif nouveau != confirmation:
+            flash("Les deux mots de passe ne sont pas identiques.", "error")
+        elif check_password_safe(prof.mot_de_passe, nouveau):
+            flash("Le nouveau mot de passe doit être différent de l'ancien.", "error")
+        else:
+            prof.mot_de_passe     = generate_password_hash(nouveau)
+            prof.doit_changer_mdp = False
+            db.session.commit()
+            security_log('prof_mdp_change', prof=prof.id)
+            flash("Votre mot de passe a été modifié.", "success")
+            return redirect(url_for('professeurs.prof_dashboard'))
+        return redirect(url_for('professeurs.prof_changer_mdp'))
+
+    return render_template(tpl('prof_changer_mdp.html', prof_is_arabic(prof)),
+                           prof=prof, obligatoire=obligatoire)
 
 
 @professeurs_bp.route('/prof/deconnexion')

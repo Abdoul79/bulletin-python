@@ -135,7 +135,7 @@
         <div class="hero-inner">
             <div class="hero-label"><i class="bi bi-bar-chart-line-fill"></i> Statistiques</div>
             <h1>{{ ecole.nom }}<br><em>Résultats de l'école</em></h1>
-            <p class="hero-sub">Moyennes, taux de réussite et classements calculés sur les notes actives des élèves non archivés.</p>
+            <p class="hero-sub">Moyennes, taux de réussite et classements calculés sur les notes actives des élèves non archivés{{ ', avec les coefficients par matière' if coefficients_actifs }}.</p>
             <div class="hero-stats">
                 <div class="hero-stat">
                     <div class="hero-stat-num">{{ stats_classes|length }}<small> / {{ classes|length }}</small></div>

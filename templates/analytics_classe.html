@@ -113,7 +113,7 @@
         <div class="hero-inner">
             <div class="hero-label"><i class="bi bi-graph-up-arrow"></i> Analyse de classe</div>
             <h1>{{ classe.nom }}<br><em>{{ classe.annee_scolaire }}</em></h1>
-            <p class="hero-sub">Progression des élèves et résultats par matière, trimestre après trimestre.</p>
+            <p class="hero-sub">Progression des élèves et résultats par matière, trimestre après trimestre.{% if coefficients_actifs %} Les moyennes des élèves tiennent compte des coefficients.{% endif %}</p>
             <div class="hero-stats">
                 <div class="hero-stat">
                     <div class="hero-stat-num">{{ nb_total }}</div>
@@ -211,12 +211,13 @@
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr><th>Matière</th><th class="num">T1</th><th class="num">T2</th><th class="num">T3</th><th>Moyenne annuelle</th></tr>
+                    <tr><th>Matière</th>{% if coefficients_actifs %}<th class="num">Coef.</th>{% endif %}<th class="num">T1</th><th class="num">T2</th><th class="num">T3</th><th>Moyenne annuelle</th></tr>
                 </thead>
                 <tbody>
                 {% for m in matieres_stats %}
                     <tr>
                         <td class="nom">{{ m.matiere.nom }}</td>
+                        {% if coefficients_actifs %}<td class="num"><span class="badge mention">{{ '%g'|format(m.coefficient) }}</span></td>{% endif %}
                         {% for t in ['T1','T2','T3'] %}
                             <td class="num">{% if m[t] %}<span class="{{ 'ok' if m[t] >= 10 else 'ko' }}">{{ '%.2f'|format(m[t]) }}</span>{% else %}<span class="nd">—</span>{% endif %}</td>
                         {% endfor %}

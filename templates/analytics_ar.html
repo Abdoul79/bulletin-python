@@ -129,7 +129,7 @@
         <div class="hero-inner">
             <div class="hero-label"><i class="bi bi-bar-chart-line-fill"></i> الإحصائيات</div>
             <h1>{{ ecole.nom }}<br><span>نتائج المدرسة</span></h1>
-            <p class="hero-sub">المعدلات ونسب النجاح والترتيب، محسوبة على النقاط النشطة للتلاميذ غير المؤرشفين.</p>
+            <p class="hero-sub">المعدلات ونسب النجاح والترتيب، محسوبة على النقاط النشطة للتلاميذ غير المؤرشفين{{ '، مع احتساب معاملات المواد' if coefficients_actifs }}.</p>
             <div class="hero-stats">
                 <div class="hero-stat">
                     <div class="hero-stat-num">{{ stats_classes|length }}<small> / {{ classes|length }}</small></div>

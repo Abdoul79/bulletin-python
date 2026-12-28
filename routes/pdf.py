@@ -1,7 +1,10 @@
 from flask import Blueprint, render_template, make_response, session, redirect, url_for, flash, request
 from sqlalchemy import func
 from models import db, Classe, Matiere, Eleve, Note, Ecole
-from utils import login_required, calculer_classement, get_eleve_rang, matieres_de_classe
+from utils import login_required, get_eleve_rang, matieres_de_classe
+from utils import calculer_classement as classement_sans_coef
+from coefficients import (classement_pondere, coefficients_actifs,
+                          coefficients_de_classe, moyennes_eleve)
 import zipfile
 import io
 from datetime import datetime
@@ -29,11 +32,29 @@ pdf_ar_bp = Blueprint('pdf_ar', __name__, url_prefix='/bulletin_ar')
 # FONCTIONS UTILITAIRES COMMUNES
 # ============================================================================
 
+def _charger_coefs(classe_id):
+    """{matiere_id: coefficient}, ou {} si l'école n'a pas activé les coefficients."""
+    classe = db.session.get(Classe, classe_id)
+    return coefficients_de_classe(classe_id) if coefficients_actifs(classe.ecole_id) else {}
+
+
+def calculer_classement(classe_id):
+    """Classement pondéré si les coefficients sont activés, sinon l'ancien (utils)."""
+    coefs = _charger_coefs(classe_id)
+    return classement_pondere(classe_id, coefs) if coefs else classement_sans_coef(classe_id)
+
+
 def _calculer_moyenne_classe(classe_id):
     """
-    Calcule la moyenne générale de la classe (1 seule requête SQL).
-    Moyenne des moyennes de chaque élève (toutes notes actives confondues).
+    Calcule la moyenne générale de la classe.
+    Coefficients activés : moyenne des moyennes générales pondérées des élèves.
+    Désactivés : moyenne des moyennes de chaque élève (1 seule requête SQL).
     """
+    coefs = _charger_coefs(classe_id)
+    if coefs:
+        moyennes = [m for _, m, _ in classement_pondere(classe_id, coefs)]
+        return round(sum(moyennes) / len(moyennes), 2) if moyennes else 0.0
+
     rows = (
         db.session.query(func.avg(Note.note))
         .join(Eleve, Eleve.id == Note.eleve_id)
@@ -93,18 +114,22 @@ def _generer_appreciation_ar(moyenne):
         return "نتائج مقلقة، يُوصى بمتابعة خاصة."
 
 
-def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, matiere_dict=None):
+def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, matiere_dict=None, coefs=None):
     """
     Prépare les données communes pour un bulletin.
 
-    Pour la génération en masse (ZIP), passez `classement`, `moyenne_classe`
-    et `matiere_dict` calculés UNE SEULE FOIS avant la boucle : cela évite
+    Pour la génération en masse (ZIP), passez `classement`, `moyenne_classe`,
+    `matiere_dict` et `coefs` calculés UNE SEULE FOIS avant la boucle : cela évite
     de refaire les mêmes requêtes pour chaque élève.
     """
     classe = eleve.classe
 
     if matiere_dict is None:
         matiere_dict = _charger_matieres(classe.id)
+    if coefs is None:
+        coefs = _charger_coefs(classe.id)
+    if classement is None:
+        classement = calculer_classement(classe.id)
 
     trimestres = ['T1', 'T2', 'T3']
     notes_data = {t: {} for t in trimestres}
@@ -118,13 +143,8 @@ def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, mati
     for note in toutes_notes:
         notes_data[note.trimestre][note.matiere_id] = note.note
 
-    moyennes = {}
-    for trimestre in trimestres:
-        notes = list(notes_data[trimestre].values())
-        moyennes[trimestre] = round(sum(notes) / len(notes), 2) if notes else 0.0
-
-    moyennes_valides = [m for m in moyennes.values() if m > 0]
-    moyenne_generale = round(sum(moyennes_valides) / len(moyennes_valides), 2) if moyennes_valides else 0.0
+    # Pondérées si les coefficients sont activés, simples sinon (coefs = {})
+    moyennes, moyenne_generale = moyennes_eleve(toutes_notes, coefs)
 
     def get_matiere_notes(trimestre_notes):
         result = []
@@ -132,6 +152,7 @@ def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, mati
             note = trimestre_notes.get(matiere_id, None)
             result.append({
                 'matiere': matiere_dict[matiere_id],
+                'coef': coefs.get(matiere_id, 1),
                 'note': round(note, 2) if note is not None else None
             })
         return result
@@ -151,6 +172,7 @@ def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, mati
         'ecole': classe.ecole,
         'moyenne': moyenne_generale,
         'moyennes': moyennes,
+        'coefficients_actifs': bool(coefs),
         'matieres_notes_t1': matieres_notes_t1,
         'matieres_notes_t2': matieres_notes_t2,
         'matieres_notes_t3': matieres_notes_t3,
@@ -287,6 +309,7 @@ def generer_bulletins_classe(classe_id):
         classement_data = calculer_classement(classe_id)
         moyenne_classe = _calculer_moyenne_classe(classe_id)
         matiere_dict = _charger_matieres(classe_id)
+        coefs = _charger_coefs(classe_id)
 
         zip_buffer = io.BytesIO()
         nb_ok = 0
@@ -299,7 +322,7 @@ def generer_bulletins_classe(classe_id):
                         eleve,
                         classement=classement_data,
                         moyenne_classe=moyenne_classe,
-                        matiere_dict=matiere_dict,
+                        matiere_dict=matiere_dict, coefs=coefs,
                     )
                     donnees['appreciation'] = _generer_appreciation(donnees['moyenne'])
 
@@ -366,6 +389,7 @@ def generer_bulletins_classe_classee(classe_id):
 
         moyenne_classe = _calculer_moyenne_classe(classe_id)
         matiere_dict = _charger_matieres(classe_id)
+        coefs = _charger_coefs(classe_id)
 
         zip_buffer = io.BytesIO()
         nb_ok = 0
@@ -378,7 +402,7 @@ def generer_bulletins_classe_classee(classe_id):
                         eleve,
                         classement=classement_data,
                         moyenne_classe=moyenne_classe,
-                        matiere_dict=matiere_dict,
+                        matiere_dict=matiere_dict, coefs=coefs,
                     )
                     donnees['rang'] = rang
                     donnees['total_eleves'] = len(classement_data)
@@ -530,6 +554,7 @@ def generer_bulletins_classe_ar(classe_id):
         classement_data = calculer_classement(classe_id)
         moyenne_classe = _calculer_moyenne_classe(classe_id)
         matiere_dict = _charger_matieres(classe_id)
+        coefs = _charger_coefs(classe_id)
 
         zip_buffer = io.BytesIO()
         nb_ok = 0
@@ -542,7 +567,7 @@ def generer_bulletins_classe_ar(classe_id):
                         eleve,
                         classement=classement_data,
                         moyenne_classe=moyenne_classe,
-                        matiere_dict=matiere_dict,
+                        matiere_dict=matiere_dict, coefs=coefs,
                     )
                     donnees['appreciation'] = _generer_appreciation_ar(donnees['moyenne'])
 
@@ -618,6 +643,7 @@ def generer_bulletins_classe_classee_ar(classe_id):
 
         moyenne_classe = _calculer_moyenne_classe(classe_id)
         matiere_dict = _charger_matieres(classe_id)
+        coefs = _charger_coefs(classe_id)
 
         zip_buffer = io.BytesIO()
         nb_ok = 0
@@ -630,7 +656,7 @@ def generer_bulletins_classe_classee_ar(classe_id):
                         eleve,
                         classement=classement_data,
                         moyenne_classe=moyenne_classe,
-                        matiere_dict=matiere_dict,
+                        matiere_dict=matiere_dict, coefs=coefs,
                     )
                     donnees['rang'] = rang
                     donnees['total_eleves'] = len(classement_data)
@@ -671,4 +697,3 @@ def generer_bulletins_classe_classee_ar(classe_id):
     except Exception as e:
         flash(f"Erreur lors de la generation des bulletins: {str(e)}", "error")
         return redirect(url_for('main.voir_classe_ar', classe_id=classe_id))
-

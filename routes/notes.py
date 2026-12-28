@@ -1,3 +1,6 @@
+
+
+
 from flask import (Blueprint, current_app, flash, jsonify, redirect, render_template,
                    request, session, url_for)
 from sqlalchemy.orm import contains_eager, joinedload
@@ -5,6 +8,8 @@ from sqlalchemy.orm import contains_eager, joinedload
 from models import db, Classe, Matiere, Eleve, Note, Ecole
 from utils import (login_required, validate_note, get_trimestre_choices,
                    matieres_de_classe)
+from coefficients import (calculer_moyenne, coefficients_actifs,
+                          coefficients_de_classe)
 
 notes_bp = Blueprint('notes', __name__, url_prefix='/ecole')
 
@@ -366,16 +371,19 @@ def voir_notes(classe_id):
             notes_par_eleve[eleve_key] = {'eleve': note.eleve, 'notes': [], 'moyenne': 0}
         notes_par_eleve[eleve_key]['notes'].append(note)
 
+    # Coefficients activés → moyenne pondérée ; désactivés → moyenne simple
+    actifs = coefficients_actifs(session['ecole_id'])
+    coefs = coefficients_de_classe(classe_id) if actifs else None
     for eleve_data in notes_par_eleve.values():
-        if eleve_data['notes']:
-            total = sum(n.note for n in eleve_data['notes'])
-            eleve_data['moyenne'] = round(total / len(eleve_data['notes']), 2)
+        eleve_data['moyenne'] = calculer_moyenne(eleve_data['notes'], coefs) or 0
 
     return render_template(
         'voir_notes.html',
         classe=classe,
         notes_par_eleve=notes_par_eleve,
         trimestre_actuel=trimestre,
+        coefficients_actifs=actifs,
+        coefs_matieres=coefs or {},
         trimestre_choices=get_trimestre_choices()
     )
 
@@ -384,3 +392,5 @@ def voir_notes(classe_id):
 def _verify_note_ownership(note):
     classe = db.session.get(Classe, note.eleve.classe_id)
     return classe and classe.ecole_id == session.get('ecole_id')
+
+

@@ -6,6 +6,7 @@ from flask import session, redirect, url_for
 from sqlalchemy import func
 
 from models import db, Note, Matiere, Eleve, Creneau
+from coefficients import calculer_moyenne, classement_pondere, coefs_si_actifs
 
 TRIMESTRES = ['T1', 'T2', 'T3']
 
@@ -66,7 +67,10 @@ def notes_classe(classe_id, matiere_id, trimestre=None, statut=None):
 # ─────────────────────────────────────────────
 
 def calculer_moyennes(eleve_id, trimestre='T1'):
-    """Calcule la moyenne générale d'un élève pour un trimestre donné"""
+    """
+    Calcule la moyenne générale d'un élève pour un trimestre donné
+    (pondérée si l'école a activé les coefficients).
+    """
     notes = Note.query.filter_by(
         eleve_id=eleve_id,
         trimestre=trimestre,
@@ -81,18 +85,19 @@ def calculer_moyennes(eleve_id, trimestre='T1'):
     matieres = Matiere.query.filter(Matiere.id.in_(matiere_ids)).all()
     matiere_dict = {m.id: m.nom for m in matieres}
 
+    eleve = db.session.get(Eleve, eleve_id)
+    coefs = coefs_si_actifs(eleve.classe_id) if eleve else {}
+
     matieres_notes = []
-    total = 0.0
 
     for note in notes:
         matieres_notes.append({
             'matiere': matiere_dict.get(note.matiere_id, 'Matière supprimée'),
-            'note': note.note
+            'note': note.note,
+            'coef': coefs.get(note.matiere_id, 1)
         })
-        total += note.note
 
-    moyenne_generale = total / len(notes)
-    return round(moyenne_generale, 2), matieres_notes
+    return calculer_moyenne(notes, coefs) or 0.0, matieres_notes
 
 
 def calculer_classement(classe_id, inclure_archives=False):
@@ -102,11 +107,16 @@ def calculer_classement(classe_id, inclure_archives=False):
     Retourne une liste triée (moyenne décroissante) de tuples :
         (eleve_id, moyenne_generale, eleve)
 
-    Moyenne générale = moyenne des moyennes trimestrielles disponibles.
+    Moyenne générale = moyenne des moyennes trimestrielles disponibles,
+    pondérées si l'école a activé les coefficients.
     Seulement 2 requêtes SQL, quel que soit le nombre d'élèves.
     Les élèves archivés sont exclus par défaut (inclure_archives=True
     pour retrouver l'ancien comportement).
     """
+    coefs = coefs_si_actifs(classe_id)
+    if coefs:
+        return classement_pondere(classe_id, coefs, inclure_archives)
+
     q = Eleve.query.filter_by(classe_id=classe_id)
     if not inclure_archives:
         q = q.filter_by(archive=False)

@@ -231,6 +231,7 @@
         <thead>
             <tr>
                 <th class="h-mat">Matière</th>
+                {% if coefficients_actifs %}<th>Coef.</th>{% endif %}
                 <th style="color:#1565C0;">T1</th>
                 <th style="color:#2E7D32;">T2</th>
                 <th style="color:#6A1B9A;">T3</th>
@@ -247,7 +248,7 @@
             {% set n1 = namespace(v=none) %}
             {% set n2 = namespace(v=none) %}
             {% set n3 = namespace(v=none) %}
-            {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% endif %}{% endfor %}
+            {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% set n1.coef = item.coef %}{% endif %}{% endfor %}
             {% for item in matieres_notes_t2 %}{% if item.matiere == mat %}{% set n2.v = item.note %}{% endif %}{% endfor %}
             {% for item in matieres_notes_t3 %}{% if item.matiere == mat %}{% set n3.v = item.note %}{% endif %}{% endfor %}
             {% set notes_mat = [] %}
@@ -257,6 +258,7 @@
             {% set moy_mat = (notes_mat|sum / notes_mat|length) if notes_mat|length > 0 else none %}
             <tr>
                 <td class="mat">{{ mat }}</td>
+                {% if coefficients_actifs %}<td><strong>{{ '%g'|format(n1.coef) }}</strong></td>{% endif %}
                 <td>{% if n1.v is not none %}<span class="nv t1">{{ "%.2f"|format(n1.v) }}</span><span class="appr">{% if n1.v>=16 %}TB{% elif n1.v>=14 %}B{% elif n1.v>=12 %}AB{% elif n1.v>=10 %}P{% else %}I{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                 <td>{% if n2.v is not none %}<span class="nv t2">{{ "%.2f"|format(n2.v) }}</span><span class="appr">{% if n2.v>=16 %}TB{% elif n2.v>=14 %}B{% elif n2.v>=12 %}AB{% elif n2.v>=10 %}P{% else %}I{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                 <td>{% if n3.v is not none %}<span class="nv t3">{{ "%.2f"|format(n3.v) }}</span><span class="appr">{% if n3.v>=16 %}TB{% elif n3.v>=14 %}B{% elif n3.v>=12 %}AB{% elif n3.v>=10 %}P{% else %}I{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
@@ -265,6 +267,7 @@
         {% endfor %}
         <tr class="row-moy">
             <td class="mat">📊 Moyenne de classe</td>
+            {% if coefficients_actifs %}<td></td>{% endif %}
             <td><span class="nv t1">{{ "%.2f"|format(moyennes['T1']) }}</span></td>
             <td><span class="nv t2">{{ "%.2f"|format(moyennes['T2']) }}</span></td>
             <td><span class="nv t3">{{ "%.2f"|format(moyennes['T3']) }}</span></td>

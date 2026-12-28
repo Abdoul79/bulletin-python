@@ -3,19 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prévisualisation — {{ eleve.prenom }} {{ eleve.nom }}</title>
+    <title>Bulletin — {{ eleve.prenom }} {{ eleve.nom }}</title>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
     <style>
         @page { size: A4; margin: 0; }
         * { margin:0; padding:0; box-sizing:border-box; }
         body { font-family: 'DM Sans', serif; color: #000; background: #ddd; }
-
-        .preview-controls { position:fixed;top:16px;right:16px;z-index:1000;background:white;padding:16px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.15);width:160px; }
-        .ctrl-title { font-size:9px;font-weight:700;color:#888;text-align:center;margin-bottom:10px;letter-spacing:0.5px;text-transform:uppercase; }
-        .ctrl-btn { display:block;width:100%;padding:9px 0;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;border:none;text-align:center;margin-bottom:6px; }
-        .ctrl-btn.primary   { background:#0d1117;color:#c9a84c; }
-        .ctrl-btn.green     { background:#1a6b3c;color:white; }
-        .ctrl-btn.secondary { background:#f0ede7;color:#0d1117;border:1.5px solid #e0e0e0; }
 
         .page { width:210mm;min-height:297mm;background:white;margin:20px auto;box-shadow:0 4px 24px rgba(0,0,0,0.2);overflow:hidden; }
 
@@ -80,6 +73,8 @@
         .notes-v { width:100%;border-collapse:collapse;font-size:10.5px; }
         .notes-v th { border:1px solid #ccc;padding:7px 5px;font-weight:700;text-align:center;font-size:10px; }
         .notes-v th.h-mat { background:#0d1117;color:#c9a84c;text-align:left;padding-left:10px;width:30%; }
+        .notes-v th.h-coef { background:#0d1117;color:white;width:8%; }
+        .notes-v td.coef { font-weight:700; }
         .notes-v th.h-t1  { background:#1565C0;color:white;width:17%; }
         .notes-v th.h-t2  { background:#2E7D32;color:white;width:17%; }
         .notes-v th.h-t3  { background:#6A1B9A;color:white;width:17%; }
@@ -104,23 +99,11 @@
 
         @media print {
             body { background:white; }
-            .preview-controls { display:none!important; }
             .page { margin:0;box-shadow:none;width:100%; }
         }
     </style>
 </head>
 <body>
-
-<div class="preview-controls">
-    <div class="ctrl-title">Bulletin</div>
-    {% if weasyprint_available %}
-    <a href="{{ url_for('pdf.generer_bulletin_pdf', eleve_id=eleve.id) }}" class="ctrl-btn primary">📄 Télécharger PDF</a>
-    {% else %}
-    <button class="ctrl-btn primary" disabled style="opacity:0.5">📄 PDF non disponible</button>
-    {% endif %}
-    <button onclick="window.print()" class="ctrl-btn green">🖨️ Imprimer</button>
-    <a href="{{ url_for('main.voir_classe', classe_id=classe.id) }}" class="ctrl-btn secondary">← Retour</a>
-</div>
 
 <!-- PAGE UNIQUE — BULLETIN -->
 <div class="page">
@@ -220,6 +203,7 @@
                     <thead>
                         <tr>
                             <th class="h-mat">MATIÈRE</th>
+                            {% if coefficients_actifs %}<th class="h-coef">COEF.</th>{% endif %}
                             <th class="h-t1">TRIMESTRE 1</th>
                             <th class="h-t2">TRIMESTRE 2</th>
                             <th class="h-t3">TRIMESTRE 3</th>
@@ -236,7 +220,7 @@
                         {% set n1 = namespace(v=none) %}
                         {% set n2 = namespace(v=none) %}
                         {% set n3 = namespace(v=none) %}
-                        {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% endif %}{% endfor %}
+                        {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% set n1.coef = item.coef %}{% endif %}{% endfor %}
                         {% for item in matieres_notes_t2 %}{% if item.matiere == mat %}{% set n2.v = item.note %}{% endif %}{% endfor %}
                         {% for item in matieres_notes_t3 %}{% if item.matiere == mat %}{% set n3.v = item.note %}{% endif %}{% endfor %}
 
@@ -248,6 +232,7 @@
 
                         <tr>
                             <td class="mat">{{ mat }}</td>
+                            {% if coefficients_actifs %}<td class="coef">{{ '%g'|format(n1.coef) }}</td>{% endif %}
                             <td>{% if n1.v is not none %}<span class="nv t1">{{ "%.2f"|format(n1.v) }}</span><span class="appr">{% if n1.v>=16 %}Très bien{% elif n1.v>=14 %}Bien{% elif n1.v>=12 %}Assez bien{% elif n1.v>=10 %}Passable{% elif n1.v>=8 %}Insuffisant{% else %}Très insuf.{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                             <td>{% if n2.v is not none %}<span class="nv t2">{{ "%.2f"|format(n2.v) }}</span><span class="appr">{% if n2.v>=16 %}Très bien{% elif n2.v>=14 %}Bien{% elif n2.v>=12 %}Assez bien{% elif n2.v>=10 %}Passable{% elif n2.v>=8 %}Insuffisant{% else %}Très insuf.{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                             <td>{% if n3.v is not none %}<span class="nv t3">{{ "%.2f"|format(n3.v) }}</span><span class="appr">{% if n3.v>=16 %}Très bien{% elif n3.v>=14 %}Bien{% elif n3.v>=12 %}Assez bien{% elif n3.v>=10 %}Passable{% elif n3.v>=8 %}Insuffisant{% else %}Très insuf.{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
@@ -257,6 +242,7 @@
 
                     <tr class="row-moy">
                         <td class="mat">📊 Moyenne de classe</td>
+                        {% if coefficients_actifs %}<td></td>{% endif %}
                         <td><span class="nv t1">{{ "%.2f"|format(moyennes['T1']) }}</span></td>
                         <td><span class="nv t2">{{ "%.2f"|format(moyennes['T2']) }}</span></td>
                         <td><span class="nv t3">{{ "%.2f"|format(moyennes['T3']) }}</span></td>
@@ -332,4 +318,3 @@
 </div><!-- end page -->
 </body>
 </html>
-

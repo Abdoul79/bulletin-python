@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Changer mon mot de passe — EduBulletin</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root{--ink:#0d1117;--cream:#f5f0e8;--gold:#c9a84c;--gold-l:#e8d5a3;--mist:#e8edf2;--muted:#6b7685;--red:#b91c1c;--border:#dfe5eb;}
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'DM Sans',sans-serif;background:var(--cream);min-height:100vh;color:var(--ink);display:flex;align-items:center;justify-content:center;padding:24px;}
+        body::before{content:'';position:fixed;inset:0;z-index:0;background-image:radial-gradient(circle,#c9a84c18 1px,transparent 1px);background-size:24px 24px;pointer-events:none;}
+        .box{position:relative;z-index:1;width:100%;max-width:430px;background:white;border:1.5px solid var(--border);border-radius:20px;overflow:hidden;}
+        .head{background:var(--ink);padding:26px 28px;}
+        .brand{font-size:12px;font-weight:700;color:var(--gold);margin-bottom:12px;}
+        .head h1{font-size:1.25rem;font-weight:800;color:#e8edf2;margin-bottom:6px;}
+        .head p{font-size:13px;color:#a3aebb;line-height:1.6;}
+        .body{padding:26px 28px;}
+        .flash{padding:11px 14px;border-radius:10px;margin-bottom:16px;font-size:13px;font-weight:600;background:rgba(201,168,76,0.12);color:#7a5c10;}
+        .flash.error{background:rgba(220,38,38,0.08);color:var(--red);}
+        .field{margin-bottom:16px;}
+        .field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;}
+        .pw{position:relative;}
+        .pw input{width:100%;padding:12px 14px;padding-inline-end:46px;border:1.5px solid var(--border);border-radius:10px;background:var(--mist);font-family:inherit;font-size:15px;color:var(--ink);}
+        .pw input:focus{outline:none;border-color:var(--gold);background:white;box-shadow:0 0 0 3px rgba(201,168,76,0.18);}
+        .pw button{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:none;background:none;color:var(--muted);cursor:pointer;font-size:16px;}
+        .hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;}
+        .hint.ko{color:var(--red);font-weight:600;}
+        .btn{width:100%;padding:13px;margin-top:4px;background:var(--ink);color:var(--gold-l);border:none;border-radius:10px;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;}
+        .btn:hover{background:#1a2332;}
+        .btn:focus-visible,.pw button:focus-visible,.out:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+        .out{display:block;text-align:center;margin-top:16px;font-size:13px;font-weight:600;color:var(--muted);}
+    </style>
+</head>
+<body>
+<div class="box">
+    <div class="head">
+        <div class="brand">🎓 EduBulletin</div>
+        <h1>{{ "Choisissez votre mot de passe" if obligatoire else "Changer mon mot de passe" }}</h1>
+        <p>{% if obligatoire %}Bonjour {{ prof.prenom }}. Le mot de passe donné par votre école est provisoire : remplacez-le pour accéder à votre espace.{% else %}Entrez votre mot de passe actuel, puis choisissez le nouveau.{% endif %}</p>
+    </div>
+    <div class="body">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}" role="alert">{{ msg }}</div>{% endfor %}
+        {% endwith %}
+
+        <form method="POST" id="mdpForm">
+            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input type="email" value="{{ prof.email }}" autocomplete="username" readonly hidden>
+            {% if not obligatoire %}
+            <div class="field">
+                <label for="actuel">Mot de passe actuel</label>
+                <div class="pw">
+                    <input type="password" name="actuel" id="actuel" autocomplete="current-password" required autofocus>
+                    <button type="button" class="voir" aria-label="Afficher ou masquer le mot de passe"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+            {% endif %}
+            <div class="field">
+                <label for="nouveau">Nouveau mot de passe</label>
+                <div class="pw">
+                    <input type="password" name="nouveau" id="nouveau" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="regle" required {{ "autofocus" if obligatoire }}>
+                    <button type="button" class="voir" aria-label="Afficher ou masquer le mot de passe"><i class="bi bi-eye"></i></button>
+                </div>
+                <div class="hint" id="regle">Au moins 8 caractères, avec une lettre et un chiffre.</div>
+            </div>
+            <div class="field">
+                <label for="confirmation">Confirmez le mot de passe</label>
+                <div class="pw">
+                    <input type="password" name="confirmation" id="confirmation" maxlength="128" autocomplete="new-password" required>
+                    <button type="button" class="voir" aria-label="Afficher ou masquer le mot de passe"><i class="bi bi-eye"></i></button>
+                </div>
+                <div class="hint ko" id="diff" role="alert" hidden>Les deux mots de passe ne sont pas identiques.</div>
+            </div>
+            <button type="submit" class="btn">Enregistrer et continuer</button>
+        </form>
+        {% if obligatoire %}
+        <a href="{{ url_for('professeurs.prof_logout') }}" class="out">Se déconnecter</a>
+        {% else %}
+        <a href="{{ url_for('professeurs.prof_dashboard') }}" class="out">Annuler</a>
+        {% endif %}
+    </div>
+</div>
+<script>
+    document.querySelectorAll('.voir').forEach(b => b.addEventListener('click', () => {
+        const i = b.previousElementSibling, cache = i.type === 'password';
+        i.type = cache ? 'text' : 'password';
+        b.firstElementChild.className = cache ? 'bi bi-eye-slash' : 'bi bi-eye';
+    }));
+    const n = document.getElementById('nouveau'), c = document.getElementById('confirmation'), d = document.getElementById('diff');
+    document.getElementById('mdpForm').addEventListener('submit', e => {
+        if (n.value !== c.value) { e.preventDefault(); d.hidden = false; c.focus(); }
+    });
+    [n, c].forEach(i => i.addEventListener('input', () => { d.hidden = true; }));
+</script>
+</body>
+</html>

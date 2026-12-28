@@ -199,6 +199,7 @@
                     <thead>
                         <tr>
                             <th class="h-mat">المادة</th>
+                            {% if coefficients_actifs %}<th style="background:#0d1117;color:white;width:8%;">المعامل</th>{% endif %}
                             <th class="h-t1">الثلاثي 1</th>
                             <th class="h-t2">الثلاثي 2</th>
                             <th class="h-t3">الثلاثي 3</th>
@@ -215,7 +216,7 @@
                         {% set n1 = namespace(v=none) %}
                         {% set n2 = namespace(v=none) %}
                         {% set n3 = namespace(v=none) %}
-                        {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% endif %}{% endfor %}
+                        {% for item in matieres_notes_t1 %}{% if item.matiere == mat %}{% set n1.v = item.note %}{% set n1.coef = item.coef %}{% endif %}{% endfor %}
                         {% for item in matieres_notes_t2 %}{% if item.matiere == mat %}{% set n2.v = item.note %}{% endif %}{% endfor %}
                         {% for item in matieres_notes_t3 %}{% if item.matiere == mat %}{% set n3.v = item.note %}{% endif %}{% endfor %}
 
@@ -227,6 +228,7 @@
 
                         <tr>
                             <td class="mat">{{ mat }}</td>
+                            {% if coefficients_actifs %}<td><strong>{{ '%g'|format(n1.coef) }}</strong></td>{% endif %}
                             <td>{% if n1.v is not none %}<span class="nv t1">{{ "%.2f"|format(n1.v) }}</span><span class="appr">{% if n1.v>=16 %}ممتاز{% elif n1.v>=14 %}جيد جداً{% elif n1.v>=12 %}جيد{% elif n1.v>=10 %}مقبول{% elif n1.v>=8 %}ضعيف{% else %}ضعيف جداً{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                             <td>{% if n2.v is not none %}<span class="nv t2">{{ "%.2f"|format(n2.v) }}</span><span class="appr">{% if n2.v>=16 %}ممتاز{% elif n2.v>=14 %}جيد جداً{% elif n2.v>=12 %}جيد{% elif n2.v>=10 %}مقبول{% elif n2.v>=8 %}ضعيف{% else %}ضعيف جداً{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
                             <td>{% if n3.v is not none %}<span class="nv t3">{{ "%.2f"|format(n3.v) }}</span><span class="appr">{% if n3.v>=16 %}ممتاز{% elif n3.v>=14 %}جيد جداً{% elif n3.v>=12 %}جيد{% elif n3.v>=10 %}مقبول{% elif n3.v>=8 %}ضعيف{% else %}ضعيف جداً{% endif %}</span>{% else %}<span style="color:#ccc">–</span>{% endif %}</td>
@@ -236,6 +238,7 @@
 
                     <tr class="row-moy">
                         <td class="mat">📊 معدل القسم</td>
+                        {% if coefficients_actifs %}<td></td>{% endif %}
                         <td><span class="nv t1">{{ "%.2f"|format(moyennes['T1']) }}</span></td>
                         <td><span class="nv t2">{{ "%.2f"|format(moyennes['T2']) }}</span></td>
                         <td><span class="nv t3">{{ "%.2f"|format(moyennes['T3']) }}</span></td>

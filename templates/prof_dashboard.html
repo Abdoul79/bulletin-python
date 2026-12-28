@@ -19,7 +19,9 @@
         .brand-name{font-size:1rem;font-weight:800;color:var(--ink);}
         .prof-badge{display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--ink);border-radius:50px;}
         .prof-badge span{font-size:12px;font-weight:700;color:var(--gold-l);}
-        .btn-logout{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:50px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:600;text-decoration:none;transition:all 0.2s;margin-right:8px;}
+        .btn-logout{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:50px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:600;text-decoration:none;transition:all 0.2s;}
+        .btn-logout:hover{border-color:var(--ink);color:var(--ink);}
+        @media(max-width:640px){.navbar{padding:0 14px;}.btn-logout{padding:8px 11px;}.btn-logout span,.navbar .brand-name{display:none;}}
 
         .main{position:relative;z-index:1;max-width:1000px;margin:0 auto;padding:28px 24px;}
 
@@ -66,8 +68,11 @@
         <span class="brand-name">EduBulletin</span>
     </a>
     <div style="display:flex;align-items:center;gap:8px;">
-        <a href="{{ url_for('professeurs.prof_logout') }}" class="btn-logout">
-            <i class="bi bi-box-arrow-right"></i> Déconnexion
+        <a href="{{ url_for('professeurs.prof_changer_mdp') }}" class="btn-logout" aria-label="Changer mon mot de passe" title="Changer mon mot de passe">
+            <i class="bi bi-key"></i> <span>Mot de passe</span>
+        </a>
+        <a href="{{ url_for('professeurs.prof_logout') }}" class="btn-logout" aria-label="Déconnexion" title="Déconnexion">
+            <i class="bi bi-box-arrow-right"></i> <span>Déconnexion</span>
         </a>
         <div class="prof-badge">
             <i class="bi bi-person-badge" style="color:var(--gold);"></i>

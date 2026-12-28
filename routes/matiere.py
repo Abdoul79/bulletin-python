@@ -13,6 +13,8 @@ from flask import (Blueprint, render_template, request, redirect,
 from models import (db, Classe, Matiere, Creneau, Note, Ecole,
                     Professeur, ProfesseurAffectation)
 from utils import login_required
+from coefficients import (coefficients_actifs, coefficients_de_classe,
+                          parse_coefficient)
 from datetime import datetime, timedelta, date
 import re
 
@@ -27,6 +29,7 @@ MSG = {
         'matiere_requise': "Veuillez choisir une matière.",
         'horaire_requis':  "La matière, le jour et l'heure sont obligatoires.",
         'heure_invalide':  "Format d'heure invalide. Utilisez HH:MM.",
+        'coef_invalide':   "Le coefficient doit être un nombre entre 0,5 et 20.",
         'conflit':         "Conflit d'horaire : la matière « {autre} » occupe déjà ce créneau le {jour} à {heure}.",
         'conflit_prof':    "Conflit de professeur : {prof} enseigne déjà « {matiere} » en classe « {classe} » le {jour} de {debut} à {fin}. Un professeur ne peut pas être dans deux classes en même temps.",
         'deja_affectee':   "La matière « {nom} » est déjà dans cette classe (sans horaire).",
@@ -45,6 +48,7 @@ MSG = {
         'matiere_requise': "المرجو اختيار مادة.",
         'horaire_requis':  "المادة واليوم والساعة إلزامية.",
         'heure_invalide':  "صيغة الساعة غير صحيحة. استخدم HH:MM",
+        'coef_invalide':   "يجب أن يكون المعامل عددا بين 0.5 و 20.",
         'conflit':         "تعارض في الجدول: المادة '{autre}' تشغل هذا الوقت يوم {jour} الساعة {heure}.",
         'conflit_prof':    "تعارض في توقيت الأستاذ: الأستاذ {prof} يدرّس مادة '{matiere}' في القسم '{classe}' يوم {jour} من {debut} إلى {fin}. لا يمكن للأستاذ أن يكون في قسمين في الوقت نفسه.",
         'deja_affectee':   "المادة '{nom}' مضافة مسبقاً لهذا القسم (بدون توقيت).",
@@ -173,6 +177,13 @@ def _compter_notes(matieres):
 #  1) EMPLOI DU TEMPS D'UNE CLASSE (créneaux)
 # ─────────────────────────────────────────────
 
+def _appliquer_coefficient(classe_id, matiere_id, coefficient):
+    """Même coefficient sur TOUS les créneaux de cette matière dans la classe."""
+    db.session.flush()
+    Creneau.query.filter_by(classe_id=classe_id, matiere_id=matiere_id) \
+                 .update({'coefficient': coefficient}, synchronize_session=False)
+
+
 def _post_creneaux(classe_id, lang):
     m        = MSG[lang]
     ecole_id = session.get('ecole_id')
@@ -216,6 +227,15 @@ def _post_creneaux(classe_id, lang):
                 flash(m['heure_invalide'], 'error')
                 return retour()
 
+            # Coefficient : lu seulement si l'option est active et le champ présent,
+            # sinon on garde celui que la matière a déjà dans cette classe
+            coefficient = coefficients_de_classe(classe_id).get(matiere.id, 1)
+            if coefficients_actifs(ecole_id) and 'coefficient' in request.form:
+                coefficient = parse_coefficient(request.form['coefficient'])
+                if coefficient is None:
+                    flash(m['coef_invalide'], 'error')
+                    return retour()
+
             # Version arabe : horaire facultatif → éviter 2 lignes "sans horaire" identiques
             if not jour and not heure_obj:
                 q = Creneau.query.filter_by(classe_id=classe_id, matiere_id=matiere.id,
@@ -256,8 +276,9 @@ def _post_creneaux(classe_id, lang):
                 db.session.add(Creneau(
                     classe_id=classe_id, matiere_id=matiere.id,
                     professeur=professeur, jour=jour,
-                    heure=heure_obj, duree=duree
+                    heure=heure_obj, duree=duree, coefficient=coefficient
                 ))
+                _appliquer_coefficient(classe_id, matiere.id, coefficient)
                 db.session.commit()
                 flash(m['creneau_ajoute'].format(nom=matiere.nom), 'success')
             else:
@@ -266,6 +287,7 @@ def _post_creneaux(classe_id, lang):
                 creneau.jour       = jour
                 creneau.heure      = heure_obj
                 creneau.duree      = duree
+                _appliquer_coefficient(classe_id, matiere.id, coefficient)
                 db.session.commit()
                 flash(m['creneau_modifie'].format(nom=matiere.nom), 'success')
 
@@ -319,6 +341,8 @@ def _gerer_creneaux(classe_id, lang):
         creneaux=creneaux,
         catalogue=catalogue,
         professeurs=professeurs,
+        coefficients_actifs=coefficients_actifs(ecole_id),
+        coefs_matieres=coefficients_de_classe(classe_id),
     )
 
 
@@ -338,6 +362,25 @@ def add_matiere_ar(classe_id):
     return _gerer_creneaux(classe_id, 'ar')
 
 
+
+
+
+@matiere_bp.route('/ecole/matieres/coefficients/toggle', methods=['POST'])
+@login_required
+def toggle_coefficients():
+    """Active ou désactive les coefficients par matière pour l'école (off par défaut)."""
+    ecole = db.session.get(Ecole, session['ecole_id'])
+    if not ecole:
+        flash("École introuvable.", "error")
+        return redirect(url_for('auth.login'))
+
+    ecole.coefficients_actifs = not ecole.coefficients_actifs
+    db.session.commit()
+    if request.form.get('lang') == 'ar':
+        flash("تم تفعيل المعاملات." if ecole.coefficients_actifs else "تم إيقاف المعاملات.", "success")
+    else:
+        flash("Coefficients " + ("activés" if ecole.coefficients_actifs else "désactivés") + ".", "success")
+    return redirect(request.referrer or url_for('main.dashboard'))
 # ─────────────────────────────────────────────
 #  2) CATALOGUE DES MATIÈRES DE L'ÉTABLISSEMENT
 # ─────────────────────────────────────────────

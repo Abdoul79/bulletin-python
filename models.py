@@ -35,6 +35,7 @@ class Ecole(db.Model):
     type_ecole   = db.Column(db.String(20), default='francaise')
     is_active        = db.Column(db.Boolean, default=False, nullable=False)
     date_inscription = db.Column(db.DateTime, nullable=True)
+    coefficients_actifs = db.Column(db.Boolean, default=False, nullable=False)  # si True, on utilise les coefficients de Creneau ; sinon, coeff=1 par défaut
 
     classes             = db.relationship('Classe',        backref='ecole', lazy=True, cascade='all, delete-orphan')
     matricules_utilises = db.relationship('MatriculeUsed', backref='ecole', lazy=True, cascade='all, delete-orphan')
@@ -57,6 +58,7 @@ class Professeur(db.Model):
     telephone     = db.Column(db.String(30), nullable=True)
     actif         = db.Column(db.Boolean, default=True)
     date_creation = db.Column(db.DateTime, default=datetime.utcnow)
+    doit_changer_mdp = db.Column(db.Boolean, nullable=False, default=True, server_default=db.false())
 
     ecole        = db.relationship('Ecole', backref=db.backref('professeurs', lazy=True))
     affectations = db.relationship('ProfesseurAffectation', backref='professeur', lazy=True,
@@ -81,6 +83,7 @@ class ProfesseurAffectation(db.Model):
     professeur_id = db.Column(db.Integer, db.ForeignKey('professeur.id'), nullable=False, index=True)
     classe_id     = db.Column(db.Integer, db.ForeignKey('classe.id'),     nullable=False, index=True)
     matiere_id    = db.Column(db.Integer, db.ForeignKey('matiere.id'),    nullable=False, index=True)
+    
 
     classe  = db.relationship('Classe',  backref=db.backref('affectations', lazy=True))
     matiere = db.relationship('Matiere', backref=db.backref('affectations', lazy=True, passive_deletes=True))
@@ -108,6 +111,9 @@ class Classe(db.Model):
     eleves = db.relationship('Eleve', backref='classe', lazy=True, cascade='all, delete-orphan')
     # NB : plus de relation « matieres ». Une matière appartient à l'ÉCOLE (catalogue) ;
     # une classe y est reliée par ses créneaux (Classe.creneaux, voir Creneau).
+    # Dans la classe Ecole
+    
+
 
 
 # ═══════════════════════════════════════════════════════
@@ -151,6 +157,9 @@ class Creneau(db.Model):
     jour       = db.Column(db.String(20),  nullable=True)
     heure      = db.Column(db.Time,        nullable=True)
     duree      = db.Column(db.Float, default=1)    # Float : le formulaire envoie 1.5, 2.5
+    # Dans la classe Creneau
+    coefficient = db.Column(db.Float, nullable=False, default=1.0)
+
 
     classe = db.relationship('Classe', backref=db.backref('creneaux', lazy=True, cascade='all, delete-orphan'))
 
