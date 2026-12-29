@@ -22,6 +22,7 @@ from sqlalchemy import func
 from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Note
 from utils import login_required      # redirige vers auth.login si non connecté
 from certificat_pdf import generer_certificats
+from pro import pro_required
 
 analytics_bp = Blueprint('analytics', __name__)
 
@@ -487,6 +488,7 @@ def _envoyer_pdf(buf, nom_fichier):
 
 @analytics_bp.route('/certificats/classe/<int:classe_id>')
 @login_required
+@pro_required
 def certificats_classe(classe_id):
     """Tous les certificats de la classe en un seul PDF (une page par élève)."""
     ecole, classe = _classe_autorisee(classe_id)
@@ -513,4 +515,3 @@ def certificat_eleve(eleve_id):
     langue = 'ar' if is_arabe(ecole) else 'fr'
     return _envoyer_pdf(generer_certificats(ecole, classe, [laureat], langue),
                         f"certificat_{eleve.nom}_{eleve.prenom}.pdf")
-

@@ -15,6 +15,7 @@ from sendgrid.helpers.mail import Mail
 from werkzeug.security import generate_password_hash
 
 from models import db, Ecole, Classe
+from pro import changer_version_pro
 from security import (check_password_safe, clean_text, hash_token, is_production,
                       sauvegarder_logo, security_log, start_session,
                       valider_mot_de_passe)
@@ -341,6 +342,15 @@ def admin_toggle_status():
         flash("Erreur lors du changement de statut", "error")
 
     return redirect(url_for('auth.register_ecole'))
+
+
+@auth_bp.route('/admin/version_pro', methods=['POST'])
+def admin_version_pro():
+    """Activer/Retirer la version Pro d'une école (voir pro.py)"""
+    if not is_admin_logged_in():
+        flash("Accès réservé aux administrateurs", "error")
+        return redirect(url_for('auth.admin_login'))
+    return changer_version_pro()
 
 
 @auth_bp.route('/admin/delete_ecole', methods=['POST'])

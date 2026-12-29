@@ -57,7 +57,7 @@
         .hero-status-text { font-size:0.78rem; color:#4a5568; font-weight:700; }
 
         /* ── Actions grid : 5 cartes ── */
-        .actions-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:32px; animation:fadeUp 0.6s ease 0.1s both; }
+        .actions-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:32px; animation:fadeUp 0.6s ease 0.1s both; position:relative; z-index:10; }
         .action-card { background:white; border:1.5px solid var(--border); border-radius:18px; padding:20px 16px; text-align:center; text-decoration:none; transition:all 0.25s ease; display:flex; flex-direction:column; align-items:center; gap:10px; position:relative; overflow:visible; }
         .action-card:hover { transform:translateY(-4px); }
         .action-card.eleves:hover   { border-color:rgba(39,174,96,0.4);  box-shadow:0 12px 32px rgba(39,174,96,0.08); }
@@ -74,8 +74,12 @@
         .icon-pay   { background:rgba(34,139,34,0.1);   color:#1a6b3c; }
         .action-label { font-size:0.82rem; font-weight:700; color:var(--ink); }
 
+        .tag-pro { background:var(--gold); color:var(--ink); border-radius:50px; padding:1px 9px; font-size:0.68rem; font-weight:800; }
+        .carte-verrou { font-family:inherit; }
+        .carte-verrou .action-icon-wrap { opacity:0.55; }
+
         /* Bulletins dropdown */
-        .bulletins-dropdown { position:relative; }
+        .bulletins-dropdown { position:relative; z-index:20; }   /* le menu passe au-dessus des autres cartes */
         .bulletins-menu { display:none; position:absolute; top:calc(100% + 8px); right:0; background:white; border:1.5px solid var(--border); border-radius:18px; box-shadow:0 20px 48px rgba(13,17,23,0.1); z-index:200; min-width:240px; overflow:hidden; animation:popIn 0.2s ease; }
         .bulletins-menu.open { display:block; }
         @keyframes popIn { from{opacity:0;transform:scale(0.95) translateY(-6px)} to{opacity:1;transform:scale(1) translateY(0)} }
@@ -182,6 +186,7 @@
         }
         @media(max-width:480px) {
             .actions-grid { grid-template-columns:repeat(2,1fr); }
+            .bulletins-menu { right:auto; left:0; }   /* ne sort pas de l'écran */
             .stats-row { grid-template-columns:1fr; }
         }
         .icon-carte { background: rgba(99,102,241,0.12); color: #4f46e5; }
@@ -276,6 +281,8 @@
             <div class="action-icon-wrap icon-gold"><i class="bi bi-pencil-square"></i></div>
             <span class="action-label">إدخال النقاط</span>
         </a>
+        {# كشوفات القسم كاملة : النسخة Pro (التحقق أيضاً في الخادم، انظر pro.py) #}
+        {% if classe.ecole.version_pro %}
         <div class="action-card bulletins bulletins-dropdown" id="bulletinsDropdown" onclick="toggleBulletins(event)">
             <div class="action-icon-wrap icon-rust"><i class="bi bi-file-earmark-pdf-fill"></i></div>
             <span class="action-label">⬇ تحميل الكشوفات <i class="bi bi-chevron-down" style="font-size:0.6rem;"></i></span>
@@ -303,6 +310,13 @@
                 </button>
             </div>
         </div>
+        {% else %}
+        <button type="button" class="action-card carte-verrou"
+                onclick="alert('كشوفات القسم كاملة متاحة في النسخة Pro فقط. اتصل بإدارة EduBulletin لتفعيلها.')">
+            <div class="action-icon-wrap icon-rust"><i class="bi bi-lock-fill"></i></div>
+            <span class="action-label">كشوفات القسم <span class="tag-pro">Pro</span></span>
+        </button>
+        {% endif %}
         {# ── زر المدفوعات ── #}
         <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-card paiements">
             <div class="action-icon-wrap icon-pay"><i class="bi bi-cash-coin"></i></div>
@@ -507,7 +521,7 @@
         e.stopPropagation();
         document.getElementById('bulletinsMenu').classList.toggle('open');
     }
-    document.addEventListener('click', () => document.getElementById('bulletinsMenu').classList.remove('open'));
+    document.addEventListener('click', () => document.getElementById('bulletinsMenu')?.classList.remove('open'));
 
     function checkReady() {
         if (nombreEleves === 0) { alert('أضف تلاميذ قبل إنشاء الكشوفات'); return false; }

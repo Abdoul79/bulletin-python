@@ -121,7 +121,7 @@ tbody tr:hover td{background:rgba(201,168,76,.02)}
                     <a href="{{ url_for('professeurs.gerer_affectations', prof_id=prof.id) }}" class="icon-btn gold" title="إدارة التعيينات"><i class="bi bi-diagram-3"></i></a>
                     <form method="POST" style="display:inline"><input type="hidden" name="action" value="toggle"><input type="hidden" name="prof_id" value="{{ prof.id }}">
                         <button type="submit" class="icon-btn green" title="{{ 'تعطيل' if prof.actif else 'تفعيل' }}"><i class="bi bi-{{ 'toggle-on' if prof.actif else 'toggle-off' }}"></i></button></form>
-                    <button class="icon-btn blue" title="إعادة تعيين كلمة المرور" onclick="openReset({{ prof.id }}, '{{ prof.nom_complet|e }}')"><i class="bi bi-key"></i></button>
+                                        <button class="icon-btn blue" title="إعادة تعيين كلمة المرور" data-nom="{{ prof.nom_complet }}" onclick="openReset({{ prof.id }}, this.dataset.nom)"><i class="bi bi-key"></i></button>
                     <form method="POST" style="display:inline" onsubmit="return confirm('حذف {{ prof.nom_complet|e }} ؟')"><input type="hidden" name="action" value="delete"><input type="hidden" name="prof_id" value="{{ prof.id }}">
                         <button type="submit" class="icon-btn red" title="حذف"><i class="bi bi-trash"></i></button></form>
                 </div></td>

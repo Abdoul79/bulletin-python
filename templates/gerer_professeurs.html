@@ -236,7 +236,7 @@
                             </button>
                         </form>
                         <button class="icon-btn reset" title="Réinitialiser mot de passe"
-                                onclick="openResetModal({{ prof.id }}, '{{ prof.nom_complet }}')">
+                                data-nom="{{ prof.nom_complet }}" onclick="openResetModal({{ prof.id }}, this.dataset.nom)">
                             <i class="bi bi-key"></i>
                         </button>
                         <form method="POST" style="display:inline;"

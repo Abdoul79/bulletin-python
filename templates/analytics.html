@@ -97,6 +97,8 @@
         .btn-detail { display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:12px; background:var(--ink); color:var(--cream); font-size:.82rem; font-weight:700; text-decoration:none; transition:background .2s; }
         .btn-detail:hover { background:#1a2332; }
         .btn-certs { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); margin-bottom:8px; }
+        .btn-verrou, .btn-verrou:hover { background:var(--mist); color:var(--text-muted); margin-bottom:8px; cursor:not-allowed; }
+        .tag-pro { background:var(--gold); color:var(--ink); border-radius:50px; padding:1px 9px; font-size:.7rem; font-weight:800; }
         .btn-certs:hover { background:rgba(201,168,76,0.28); }
         .btn-pdf { width:28px; height:28px; border-radius:8px; border:1.5px solid var(--border); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; text-decoration:none; transition:all .2s; flex-shrink:0; }
         .btn-pdf:hover { background:var(--ink); border-color:var(--ink); color:var(--gold); }
@@ -237,10 +239,14 @@
             {% endif %}
 
             <div class="cc-foot">
-                {% if s.excellence or s.honneur %}
+                {% if (s.excellence or s.honneur) and ecole.version_pro %}
                 <a href="{{ url_for('analytics.certificats_classe', classe_id=s.classe.id) }}" target="_blank" class="btn-detail btn-certs">
                     <i class="bi bi-file-earmark-pdf-fill"></i> Imprimer les {{ s.excellence|length + s.honneur|length }} certificats (PDF)
                 </a>
+                {% elif s.excellence or s.honneur %}
+                <div class="btn-detail btn-verrou" title="Réservé à la version Pro : contactez l'administrateur EduBulletin">
+                    <i class="bi bi-lock-fill"></i> Certificats de la classe <span class="tag-pro">Pro</span>
+                </div>
                 {% endif %}
                 <a href="{{ url_for('analytics.analytics_classe', classe_id=s.classe.id) }}" class="btn-detail">
                     <i class="bi bi-graph-up-arrow"></i> Voir l'analyse de la classe

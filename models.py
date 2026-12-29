@@ -36,6 +36,7 @@ class Ecole(db.Model):
     is_active        = db.Column(db.Boolean, default=False, nullable=False)
     date_inscription = db.Column(db.DateTime, nullable=True)
     coefficients_actifs = db.Column(db.Boolean, default=False, nullable=False)  # si True, on utilise les coefficients de Creneau ; sinon, coeff=1 par défaut
+    version_pro = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())  # activée par l'admin (voir pro.py)
 
     classes             = db.relationship('Classe',        backref='ecole', lazy=True, cascade='all, delete-orphan')
     matricules_utilises = db.relationship('MatriculeUsed', backref='ecole', lazy=True, cascade='all, delete-orphan')
@@ -475,3 +476,4 @@ class PasswordResetToken(db.Model):
     used       = db.Column(db.Boolean, default=False)
 
     ecole = db.relationship('Ecole', backref=db.backref('reset_tokens', lazy=True))
+

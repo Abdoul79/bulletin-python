@@ -3,6 +3,7 @@ from sqlalchemy import func
 from models import db, Classe, Matiere, Eleve, Note, Ecole
 from utils import login_required, get_eleve_rang, matieres_de_classe
 from utils import calculer_classement as classement_sans_coef
+from pro import pro_required
 from coefficients import (classement_pondere, coefficients_actifs,
                           coefficients_de_classe, moyennes_eleve)
 import zipfile
@@ -285,6 +286,7 @@ def preview_bulletin(eleve_id):
 
 @pdf_bp.route('/classe/<int:classe_id>')
 @login_required
+@pro_required
 def generer_bulletins_classe(classe_id):
     """Génère un ZIP avec tous les bulletins de la classe (ordre alphabétique - français)"""
 
@@ -360,6 +362,7 @@ def generer_bulletins_classe(classe_id):
 
 @pdf_bp.route('/classe_classee/<int:classe_id>')
 @login_required
+@pro_required
 def generer_bulletins_classe_classee(classe_id):
     """Génère un ZIP avec tous les bulletins triés par classement (français)"""
 
@@ -525,6 +528,7 @@ def generer_bulletin_pdf_ar(eleve_id):
 
 @pdf_ar_bp.route('/classe/<int:classe_id>')
 @login_required
+@pro_required
 def generer_bulletins_classe_ar(classe_id):
     """Génère un ZIP avec bulletins par ordre alphabétique (arabe)"""
 
@@ -609,6 +613,7 @@ def generer_bulletins_classe_ar(classe_id):
 
 @pdf_ar_bp.route('/classe_classee/<int:classe_id>')
 @login_required
+@pro_required
 def generer_bulletins_classe_classee_ar(classe_id):
     """Génère un ZIP avec bulletins triés par classement (arabe)"""
 

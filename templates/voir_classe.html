@@ -73,8 +73,12 @@
         .action-label { font-weight:700; font-size:0.9rem; }
         .action-sub   { font-size:0.75rem; color:var(--text-muted); }
 
+        .tag-pro { background:var(--gold); color:var(--ink); border-radius:50px; padding:1px 9px; font-size:0.68rem; font-weight:800; }
+        .carte-verrou { font-family:inherit; }
+        .carte-verrou .action-icon { opacity:0.55; }
+
         /* Dropdown bulletins */
-        .dropdown-wrapper { position:relative; }
+        .dropdown-wrapper { position:relative; z-index:20; }   /* le menu passe au-dessus des cartes Élèves / Matières */
         .bulletin-dropdown { display:none; position:absolute; top:calc(100% + 8px); left:0; right:0; background:white; border:1.5px solid var(--border); border-radius:16px; box-shadow:0 20px 48px rgba(13,17,23,0.12); z-index:200; overflow:hidden; min-width:260px; }
         .bulletin-dropdown.open { display:block; animation:popIn 0.25s cubic-bezier(0.22,1,0.36,1); }
         @keyframes popIn { from{opacity:0;transform:scale(0.95) translateY(-8px)} to{opacity:1;transform:scale(1) translateY(0)} }
@@ -224,6 +228,7 @@
             .hero { padding:28px 24px; }
             .hero h1 { font-size:1.8rem; }
             .actions-grid { grid-template-columns:1fr 1fr; }
+            .bulletin-dropdown { left:auto; right:0; }   /* ne sort pas de l'écran */
             .stats-grid   { grid-template-columns:1fr; }
         }
 
@@ -359,7 +364,8 @@
                <div class="action-sub">Moyennes &amp; classement</div>
         </a>
 
-        <!-- Bulletins dropdown -->
+        <!-- Bulletins de toute la classe : version Pro (vérifié aussi côté serveur, voir pro.py) -->
+        {% if classe.ecole.version_pro %}
         <div class="action-card dropdown-wrapper" style="animation-delay:0.2s" id="bulletinCard" onclick="toggleBulletinDropdown(event)">
             <div class="action-icon blue"><i class="bi bi-printer-fill"></i></div>
             <div class="action-label">Bulletins <i class="bi bi-chevron-down" style="font-size:0.7rem;"></i></div>
@@ -388,6 +394,14 @@
                 </button>
             </div>
         </div>
+        {% else %}
+        <button type="button" class="action-card carte-verrou" style="animation-delay:0.2s"
+                onclick="showToast('Tous les bulletins de la classe : réservé à la version Pro. Contactez l\'administrateur EduBulletin.', 'warning')">
+            <div class="action-icon blue"><i class="bi bi-lock-fill"></i></div>
+            <div class="action-label">Bulletins <span class="tag-pro">Pro</span></div>
+            <div class="action-sub">Toute la classe en une fois</div>
+        </button>
+        {% endif %}
 
     </div>
 
@@ -604,7 +618,7 @@
         e.stopPropagation();
     }
     document.addEventListener('click', () => {
-        document.getElementById('bulletinDropdown').classList.remove('open');
+        document.getElementById('bulletinDropdown')?.classList.remove('open');
     });
 
     // ── Guard ──

@@ -242,7 +242,7 @@
                         </form>
                         <!-- Supprimer définitivement -->
                         <button class="icon-btn del" title="Supprimer définitivement"
-                                onclick="openDelModal({{ e.id }}, '{{ e.prenom|e }} {{ e.nom|e }}')">
+                                data-nom="{{ e.prenom }} {{ e.nom }}" onclick="openDelModal({{ e.id }}, this.dataset.nom)">
                             <i class="bi bi-trash"></i>
                         </button>
                     </div>

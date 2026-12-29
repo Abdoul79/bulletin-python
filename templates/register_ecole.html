@@ -155,6 +155,9 @@
         .icon-btn-table.edit:hover     { background:var(--ink); border-color:var(--ink); color:var(--cream); }
         .icon-btn-table.activate:hover { background:rgba(39,174,96,0.1); border-color:rgba(39,174,96,0.3); color:var(--success-color); }
         .icon-btn-table.suspend:hover  { background:rgba(201,168,76,0.1); border-color:rgba(201,168,76,0.3); color:#7a5c10; }
+        .icon-btn-table.pro            { border-color:rgba(201,168,76,0.5); color:#7a5c10; }
+        .icon-btn-table.pro:hover      { background:rgba(201,168,76,0.15); }
+        .status-pro      { background:var(--ink); color:var(--gold); margin-top:5px; }
         .icon-btn-table.del:hover      { background:rgba(196,98,45,0.1); border-color:rgba(196,98,45,0.3); color:var(--rust); }
         .icon-btn-table.approve        { border-color:rgba(39,174,96,0.3); color:var(--success-color); }
         .icon-btn-table.approve:hover  { background:rgba(39,174,96,0.1); border-color:rgba(39,174,96,0.5); }
@@ -547,24 +550,37 @@
                                 {% else %}
                                 <span class="status-pill status-active"><i class="bi bi-check-circle"></i> Active</span>
                                 {% endif %}
+                                {% if ecole.version_pro %}
+                                <br><span class="status-pill status-pro"><i class="bi bi-star-fill"></i> Pro</span>
+                                {% endif %}
                             </td>
                             <td>
                                 <div class="table-actions">
                                     <button class="icon-btn-table edit"
-                                            onclick="openEditModal({{ ecole.id }}, '{{ ecole.nom|e }}', '{{ ecole.email|e }}', '{{ (ecole.directeur or '')|e }}', '{{ (ecole.telephone or '')|e }}', '{{ (ecole.adresse or '')|e }}', '{{ ecole.type_ecole or 'francaise' }}')"
+                                            data-id="{{ ecole.id }}" data-nom="{{ ecole.nom }}" data-email="{{ ecole.email }}"
+                                            data-directeur="{{ ecole.directeur or '' }}" data-telephone="{{ ecole.telephone or '' }}"
+                                            data-adresse="{{ ecole.adresse or '' }}" data-type="{{ ecole.type_ecole or 'francaise' }}"
+                                            onclick="openEditModal(this.dataset)"
                                             title="Modifier">
                                         <i class="bi bi-pencil"></i> Modifier
                                     </button>
                                     {% if statut == 'suspendu' %}
-                                    <button class="icon-btn-table activate" onclick="toggleStatus({{ ecole.id }}, 'activer', '{{ ecole.nom|e }}')" title="Activer">
+                                    <button class="icon-btn-table activate" data-id="{{ ecole.id }}" data-nom="{{ ecole.nom }}" onclick="toggleStatus(this.dataset, 'activer')" title="Activer">
                                         <i class="bi bi-play"></i> Activer
                                     </button>
                                     {% else %}
-                                    <button class="icon-btn-table suspend" onclick="toggleStatus({{ ecole.id }}, 'suspendre', '{{ ecole.nom|e }}')" title="Suspendre">
+                                    <button class="icon-btn-table suspend" data-id="{{ ecole.id }}" data-nom="{{ ecole.nom }}" onclick="toggleStatus(this.dataset, 'suspendre')" title="Suspendre">
                                         <i class="bi bi-pause"></i> Suspendre
                                     </button>
                                     {% endif %}
-                                    <button class="icon-btn-table del" onclick="openDeleteModal({{ ecole.id }}, '{{ ecole.nom|e }}')" title="Supprimer">
+                                    <form method="POST" action="{{ url_for('auth.admin_version_pro') }}" class="form-pro" data-nom="{{ ecole.nom }}">
+                                        <input type="hidden" name="ecole_id" value="{{ ecole.id }}">
+                                        <input type="hidden" name="pro" value="{{ 0 if ecole.version_pro else 1 }}">
+                                        <button type="submit" class="icon-btn-table pro">
+                                            <i class="bi bi-star{{ '-fill' if ecole.version_pro }}"></i> {{ 'Retirer Pro' if ecole.version_pro else 'Activer Pro' }}
+                                        </button>
+                                    </form>
+                                    <button class="icon-btn-table del" data-id="{{ ecole.id }}" data-nom="{{ ecole.nom }}" onclick="openDeleteModal(this.dataset)" title="Supprimer">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </div>
@@ -666,7 +682,7 @@
                             </button>
                         </form>
                         <!-- Bouton Refuser (ouvre modal) -->
-                        <button class="btn-reject" onclick="openRejectModal({{ demande.id }}, '{{ demande.nom|e }}')">
+                        <button class="btn-reject" data-id="{{ demande.id }}" data-nom="{{ demande.nom }}" onclick="openRejectModal(this.dataset)">
                             <i class="bi bi-x-circle"></i> Refuser
                         </button>
                     </div>
@@ -851,9 +867,15 @@
     }
 
     // Ouvrir sur l'onglet "demandes" si des demandes existent et que l'URL le demande
-    {% if request.args.get('tab') == 'demandes' %}
-        switchTab('demandes');
+    {% if request.args.get('tab') in ('demandes', 'gestion') %}
+        switchTab('{{ request.args.get('tab') }}');
     {% endif %}
+
+    // ── Version Pro ──
+    document.querySelectorAll('.form-pro').forEach(f => f.addEventListener('submit', e => {
+        const activer = f.elements.pro.value === '1';
+        if (!confirm(`${activer ? 'Activer' : 'Retirer'} la version Pro pour l'école « ${f.dataset.nom} » ?`)) e.preventDefault();
+    }));
 
     // ── Modals ──
     function openModal(id) { document.getElementById(id).classList.add('open'); }
@@ -861,8 +883,11 @@
     document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('open'); }));
     document.addEventListener('keydown', e => { if(e.key==='Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); });
 
+    // Sécurité : les textes saisis par les écoles passent par des attributs data-*,
+    // jamais dans le code d'un onclick (apostrophes, injection de script).
+
     // ── Modifier ──
-    function openEditModal(id, nom, email, directeur, telephone, adresse, type) {
+    function openEditModal({ id, nom, email, directeur, telephone, adresse, type }) {
         document.getElementById('edit_ecole_id').value = id;
         document.getElementById('edit_nom').value = nom;
         document.getElementById('edit_email').value = email;
@@ -874,21 +899,21 @@
     }
 
     // ── Supprimer ──
-    function openDeleteModal(id, nom) {
+    function openDeleteModal({ id, nom }) {
         document.getElementById('delete_ecole_id').value = id;
         document.getElementById('delete_nom_display').textContent = nom;
         openModal('deleteModal');
     }
 
     // ── Refuser une demande ──
-    function openRejectModal(id, nom) {
+    function openRejectModal({ id, nom }) {
         document.getElementById('reject_ecole_id').value = id;
         document.getElementById('reject_nom_display').textContent = nom;
         openModal('rejectModal');
     }
 
     // ── Toggle statut ──
-    function toggleStatus(id, action, nom) {
+    function toggleStatus({ id, nom }, action) {
         const txt = action === 'suspendre' ? 'suspendre' : 'activer';
         if(confirm(`Êtes-vous sûr de vouloir ${txt} l'école "${nom}" ?`)) {
             document.getElementById('status_ecole_id').value = id;

@@ -111,7 +111,7 @@ tbody tr:hover td{background:rgba(201,168,76,.02)}
       <td><div class="btns">
         <a href="{{ url_for('pdf.preview_bulletin', eleve_id=e.id) }}" target="_blank" class="icon-btn gold" title="عرض النشرة"><i class="bi bi-file-earmark-text"></i></a>
         <form method="POST" action="{{ url_for('eleve.restaurer_eleve', eleve_id=e.id) }}" style="display:inline" onsubmit="return confirm('استرجاع {{ e.prenom|e }} {{ e.nom|e }} إلى {{ e.classe.nom|e }} ؟')"><button type="submit" class="icon-btn green" title="استرجاع إلى القسم"><i class="bi bi-arrow-counterclockwise"></i></button></form>
-        <button class="icon-btn red" title="حذف نهائي" onclick="openDel({{ e.id }}, '{{ e.prenom|e }} {{ e.nom|e }}')"><i class="bi bi-trash"></i></button>
+                <button class="icon-btn red" title="حذف نهائي" data-nom="{{ e.prenom }} {{ e.nom }}" onclick="openDel({{ e.id }}, this.dataset.nom)"><i class="bi bi-trash"></i></button>
       </div></td></tr>{% endfor %}</tbody></table></div>
   {% else %}<div class="empty"><div class="ic">🗃️</div><div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px">لا يوجد تلاميذ مؤرشفون</div>
     <div style="font-size:12px">{% if search or classe_id_filter or annee_filter %}لا نتائج لهذه التصفية. <a href="{{ url_for('eleve.archives_eleves') }}" style="color:var(--gold)">عرض الكل</a>{% else %}سيظهر هنا التلاميذ المؤرشفون.{% endif %}</div></div>{% endif %}

@@ -93,6 +93,8 @@
         .btn-detail { display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:12px; background:var(--ink); color:var(--cream); font-size:.83rem; font-weight:700; text-decoration:none; transition:background .2s; }
         .btn-detail:hover { background:#1a2332; }
         .btn-certs { background:rgba(201,168,76,0.15); color:#7a5c10; border:1px solid rgba(201,168,76,0.35); margin-bottom:8px; }
+        .btn-verrou, .btn-verrou:hover { background:var(--mist); color:var(--text-muted); margin-bottom:8px; cursor:not-allowed; }
+        .tag-pro { background:var(--gold); color:var(--ink); border-radius:50px; padding:1px 9px; font-size:.7rem; font-weight:800; }
         .btn-certs:hover { background:rgba(201,168,76,0.28); }
 
         .empty-state { background:white; border:2px dashed var(--border); border-radius:24px; padding:64px 40px; text-align:center; }
@@ -231,10 +233,14 @@
             {% endif %}
 
             <div class="cc-foot">
-                {% if s.excellence or s.honneur %}
+                {% if (s.excellence or s.honneur) and ecole.version_pro %}
                 <a href="{{ url_for('analytics.certificats_classe', classe_id=s.classe.id) }}" target="_blank" class="btn-detail btn-certs">
                     <i class="bi bi-file-earmark-pdf-fill"></i> طباعة {{ s.excellence|length + s.honneur|length }} شهادة (PDF)
                 </a>
+                {% elif s.excellence or s.honneur %}
+                <div class="btn-detail btn-verrou" title="متاح في النسخة Pro فقط: اتصل بإدارة EduBulletin">
+                    <i class="bi bi-lock-fill"></i> شهادات القسم كاملة <span class="tag-pro">Pro</span>
+                </div>
                 {% endif %}
                 <a href="{{ url_for('analytics.analytics_classe', classe_id=s.classe.id) }}" class="btn-detail">
                     <i class="bi bi-graph-up-arrow"></i> تحليل القسم
