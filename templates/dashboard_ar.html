@@ -114,6 +114,21 @@
 
         .classe-card-body { padding:18px; }
 
+        /* ── Signal scolarité : 4 pastilles sur une ligne ── */
+        .pay-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px; text-decoration: none; }
+        .pay-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 8px; }
+        .pill {
+            display: inline-flex; align-items: baseline; gap: 4px;
+            padding: 3px 8px; border-radius: 8px;
+            font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+        }
+        .pill b { font-size: 0.82rem; font-weight: 700; }
+        .pill.vert  { background: #e3f4e9; color: #1a6b3c; }
+        .pill.bleu  { background: #e2ecfb; color: #1d4f9c; }
+        .pill.jaune { background: #fbf0cd; color: #765700; }
+        .pill.rouge { background: #fde4e1; color: #a61b1b; }
+        .pill.zero  { opacity: 0.55; }
+
         .classe-actions { display:flex; flex-direction:column; gap:8px; }
         .action-btn { display:flex; align-items:center; gap:10px; padding:11px 14px; border-radius:12px; border:1.5px solid var(--border); background:transparent; font-family:'Cairo',sans-serif; font-size:0.85rem; font-weight:600; color:var(--ink); text-decoration:none; transition:all 0.2s; cursor:pointer; }
         .action-btn:hover { transform:translateX(-4px); color:var(--ink); }
@@ -279,6 +294,20 @@
                 </div>
             </div>
             <div class="classe-card-body">
+                {# الرسوم الدراسية : impayes[classe.id] محسوب في main.py — مجموع الأرقام الأربعة = عدد تلاميذ القسم #}
+                {% set imp = (impayes | default({})).get(classe.id) %}
+                {% if imp %}
+                {% set soldes = imp.avec_frais - imp.non_soldes %}
+                {% set partiels = imp.non_soldes - imp.rien_paye %}
+                <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="pay-row"
+                   aria-label="الرسوم الدراسية: {{ soldes }} مسدد، {{ partiels }} دفع جزئي، {{ imp.sans_frais }} رسوم غير محددة، {{ imp.rien_paye }} لم يدفع">
+                    <span class="pill vert{{ ' zero' if not soldes }}" title="سدّد كل الرسوم"><b>{{ soldes }}</b> مسدد</span>
+                    <span class="pill bleu{{ ' zero' if not partiels }}" title="دفع جزءاً من الرسوم"><b>{{ partiels }}</b> جزئي</span>
+                    <span class="pill jaune{{ ' zero' if not imp.sans_frais }}" title="لم تُحدَّد الرسوم بعد"><b>{{ imp.sans_frais }}</b> غير محدد</span>
+                    <span class="pill rouge{{ ' zero' if not imp.rien_paye }}" title="لم يدفع أي مبلغ"><b>{{ imp.rien_paye }}</b> لم يدفع</span>
+                </a>
+                {% endif %}
+
                 <div class="classe-actions">
                     <a href="{{ url_for('main.gestion_classe_ar', classe_id=classe.id) }}" class="action-btn manage">
                         <span class="action-icon ink"><i class="bi bi-gear-fill"></i></span>

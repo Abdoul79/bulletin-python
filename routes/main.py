@@ -80,6 +80,47 @@ def _paiements_ecole(classe_ids):
     return attendu, paye, restant, soldes
 
 
+def _impayes_par_classe(classe_ids):
+    """
+    Signal « scolarité impayée » du tableau de bord, en UNE requête pour toute l'école.
+    Élèves NON archivés, dans leur classe actuelle, sur l'année scolaire de cette classe.
+
+    {classe_id: {'total':      élèves de la classe,
+                 'avec_frais': élèves dont les frais sont définis,
+                 'non_soldes': élèves qui doivent encore de l'argent,
+                 'rien_paye':  parmi eux, ceux qui n'ont fait aucun versement,
+                 'sans_frais': élèves dont les frais n'ont pas été définis}}
+    """
+    if not classe_ids:
+        return {}
+
+    lignes = (db.session.query(Eleve.classe_id, Scolarite.montant_total,
+                               func.coalesce(func.sum(Paiement.montant), 0.0))
+              .select_from(Eleve)
+              .join(Classe, Classe.id == Eleve.classe_id)
+              .outerjoin(Scolarite, db.and_(Scolarite.eleve_id == Eleve.id,
+                                            Scolarite.annee_scolaire == Classe.annee_scolaire))
+              .outerjoin(Paiement, Paiement.scolarite_id == Scolarite.id)
+              .filter(Eleve.classe_id.in_(classe_ids), Eleve.archive == False)  # noqa: E712
+              .group_by(Eleve.id, Eleve.classe_id, Scolarite.id, Scolarite.montant_total)
+              .all())
+
+    resultat = {}
+    for classe_id, total, paye in lignes:
+        r = resultat.setdefault(classe_id, {'total': 0, 'avec_frais': 0, 'non_soldes': 0,
+                                            'rien_paye': 0, 'sans_frais': 0})
+        r['total'] += 1
+        if total is None:
+            r['sans_frais'] += 1
+            continue
+        r['avec_frais'] += 1
+        if total - paye > 0:                 # même règle que Scolarite.est_solde
+            r['non_soldes'] += 1
+            if paye == 0:
+                r['rien_paye'] += 1
+    return resultat
+
+
 def _paiements_classe(classe, eleve_ids):
     """
     {eleve_id: {'montant_total', 'montant_paye', 'montant_restant',
@@ -163,6 +204,7 @@ def dashboard():
     attendu, paye, restant, soldes = _paiements_ecole([c.id for c in classes])
 
     return render_template('ecole_dashboard.html', ecole=ecole, classes=classes,
+                           impayes=_impayes_par_classe([c.id for c in classes]),
                            total_attendu_ecole=attendu,
                            total_paye_ecole=paye,
                            total_restant_ecole=restant,
@@ -192,6 +234,7 @@ def dashboard_ar():
     return render_template('dashboard_ar.html',
                            ecole=ecole,
                            classes=classes,
+                           impayes=_impayes_par_classe(classe_ids),
                            total_classes=total_classes,
                            total_eleves=total_eleves,
                            total_attendu_ecole=attendu,

@@ -422,6 +422,23 @@
             margin-bottom: 24px;
         }
 
+        /* ── Signal scolarité : 4 pastilles sur une ligne ── */
+        .pay-row { display: flex; gap: 5px; margin: -12px 0 14px; text-decoration: none; }
+        .pay-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 8px; }
+        .pill {
+            display: inline-flex; align-items: baseline; gap: 4px;
+            padding: 3px 8px; border-radius: 8px;
+            font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+        }
+        .pill b { font-size: 0.82rem; font-weight: 700; }
+        .pill.vert  { background: #e3f4e9; color: #1a6b3c; }
+        .pill.bleu  { background: #e2ecfb; color: #1d4f9c; }
+        .pill.jaune { background: #fbf0cd; color: #765700; }
+        .pill.rouge { background: #fde4e1; color: #a61b1b; }
+        .pill.zero  { opacity: 0.55; }
+        .pay-legende { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -16px 0 18px; font-size: 0.78rem; color: var(--text-muted); }
+        .pay-legende .pill { padding: 1px 7px; margin-right: 3px; }
+
         /* ── Action buttons dans card ── */
         .card-actions {
             display: grid;
@@ -708,6 +725,14 @@
 
     <!-- ── Classes ── -->
     {% if classes %}
+        {% if impayes | default({}) %}
+        <div class="pay-legende">
+            <span><span class="pill vert">soldé</span> a tout payé</span>
+            <span><span class="pill bleu">N.S</span> a payé une partie</span>
+            <span><span class="pill jaune">N.D</span> frais non définis</span>
+            <span><span class="pill rouge">R</span> n'a rien payé</span>
+        </div>
+        {% endif %}
         <div class="classes-grid">
             {% for classe in classes %}
             <div class="classe-card">
@@ -722,6 +747,21 @@
                 <p class="classe-meta">
                     <i class="bi bi-calendar3"></i> Année {{ classe.annee_scolaire }}
                 </p>
+
+                {# Scolarité : impayes[classe.id] est calculé dans main.py.
+                   Les 4 nombres additionnés donnent le total des élèves de la classe. #}
+                {% set imp = (impayes | default({})).get(classe.id) %}
+                {% if imp %}
+                {% set soldes = imp.avec_frais - imp.non_soldes %}
+                {% set partiels = imp.non_soldes - imp.rien_paye %}
+                <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="pay-row"
+                   aria-label="Scolarité : {{ soldes }} soldés, {{ partiels }} non soldés, {{ imp.sans_frais }} non définis, {{ imp.rien_paye }} n'ont rien payé">
+                    <span class="pill vert{{ ' zero' if not soldes }}" title="Soldé : a tout payé"><b>{{ soldes }}</b> soldé</span>
+                    <span class="pill bleu{{ ' zero' if not partiels }}" title="Non soldé : a payé une partie"><b>{{ partiels }}</b> N.S</span>
+                    <span class="pill jaune{{ ' zero' if not imp.sans_frais }}" title="Non défini : frais pas encore fixés"><b>{{ imp.sans_frais }}</b> N.D</span>
+                    <span class="pill rouge{{ ' zero' if not imp.rien_paye }}" title="Rien payé"><b>{{ imp.rien_paye }}</b> R</span>
+                </a>
+                {% endif %}
 
                 <div class="card-actions">
                     <a href="{{ url_for('main.gestion_classe', classe_id=classe.id) }}" class="action-btn primary">

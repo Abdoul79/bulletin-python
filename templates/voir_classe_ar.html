@@ -98,6 +98,15 @@
         .section-card-action:hover { background:rgba(201,168,76,0.2); color:var(--gold); }
         .section-card-body { padding:0; }
 
+        /* Recherche d'élève */
+        .search-box { position:relative; padding:14px 20px; border-bottom:1px solid var(--mist); }
+        .search-box i { position:absolute; right:35px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.9rem; pointer-events:none; }
+        .search-box input { width:100%; padding:10px 40px 10px 14px; border:1.5px solid #d5dce4; border-radius:12px; background:white; font-family:inherit; font-size:1rem; color:var(--ink); }
+        .search-box input::placeholder { color:var(--text-muted); font-size:0.85rem; }
+        .search-box input:focus { outline:none; border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,168,76,0.18); }
+        .search-vide { padding:28px 20px; text-align:center; font-size:0.85rem; color:var(--text-muted); }
+        .student-item[hidden], .search-vide[hidden] { display:none; }
+
         /* Student list */
         .student-item { display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--mist); transition:background 0.15s; }
         .student-item:last-child { border-bottom:none; }
@@ -329,7 +338,7 @@
                 <div class="section-card-title">
                     <i class="bi bi-people-fill" style="color:var(--gold);"></i>
                     التلاميذ
-                    <span class="section-card-count">{{ eleves|length }}</span>
+                    <span class="section-card-count" id="eleveCompteur" dir="ltr" aria-live="polite">{{ eleves|length }}</span>
                 </div>
                 <a href="{{ url_for('eleve.add_eleve_ar', classe_id=classe.id) }}" class="section-card-action">
                     <i class="bi bi-plus-lg"></i> إضافة
@@ -337,10 +346,15 @@
             </div>
             <div class="section-card-body">
                 {% if eleves %}
+                    <div class="search-box">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="rechercheEleve" placeholder="ابحث بالاسم أو رقم التسجيل"
+                               aria-label="البحث عن تلميذ بالاسم أو رقم التسجيل" autocomplete="off">
+                    </div>
                     {% for eleve in eleves %}
                     {# scolarité de l'élève (précalculée en Python : aucune requête ici) #}
                     {% set sc = paiements.get(eleve.id) %}
-                    <div class="student-item">
+                    <div class="student-item" data-recherche="{{ eleve.prenom }} {{ eleve.nom }} {{ eleve.matricule or '' }}">
                         <div class="student-avatar">{{ eleve.prenom[0] }}{{ eleve.nom[0] }}</div>
                         <div class="student-info">
                             <div class="student-name">{{ eleve.prenom }} {{ eleve.nom }}</div>
@@ -380,6 +394,7 @@
                         </a>
                     </div>
                     {% endfor %}
+                    <div class="search-vide" id="rechercheVide" hidden>لم يتم العثور على أي تلميذ. تحقق من الكتابة أو جرّب رقم التسجيل.</div>
                 {% else %}
                 <div class="empty-state">
                     <div class="empty-icon"><i class="bi bi-people"></i></div>
@@ -460,6 +475,33 @@
     const classeId = {{ classe.id }};
     const nombreEleves  = {{ eleves|length }};
     const nombreMatieres = {{ matieres|length }};
+
+    // ── Recherche d'élève (sans tenir compte des accents, des majuscules ni de l'ordre des mots) ──
+    const rechercheEleve = document.getElementById('rechercheEleve');
+    if (rechercheEleve) {
+        const normaliser = t => t.normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0640]/g, '')
+                               .replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+        const lignes = [...document.querySelectorAll('.student-item')]
+            .map(el => ({ el, texte: normaliser(el.dataset.recherche) }));
+
+        const filtrer = () => {
+            const mots = normaliser(rechercheEleve.value).split(/\s+/).filter(Boolean);
+            let visibles = 0;
+            lignes.forEach(l => {
+                const ok = mots.every(m => l.texte.includes(m));
+                l.el.hidden = !ok;
+                if (ok) visibles++;
+            });
+            document.getElementById('rechercheVide').hidden = visibles > 0;
+            document.getElementById('eleveCompteur').textContent =
+                mots.length ? `${visibles} / ${lignes.length}` : lignes.length;
+        };
+        rechercheEleve.addEventListener('input', filtrer);
+        rechercheEleve.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { rechercheEleve.value = ''; filtrer(); }
+        });
+        window.addEventListener('pageshow', filtrer);   // retour arrière du navigateur
+    }
 
     function toggleBulletins(e) {
         e.stopPropagation();

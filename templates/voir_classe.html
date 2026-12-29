@@ -97,6 +97,15 @@
         .list-card-title { font-family:'DM Serif Display',serif; font-size:1.1rem; color:var(--ink); display:flex; align-items:center; gap:10px; }
         .count-pill { background:var(--ink); color:var(--gold); padding:3px 11px; border-radius:50px; font-family:'DM Sans',sans-serif; font-size:0.72rem; font-weight:700; }
 
+        /* Recherche d'élève */
+        .search-box { position:relative; padding:14px 16px 2px; }
+        .search-box i { position:absolute; left:30px; top:calc(50% + 6px); transform:translateY(-50%); color:var(--text-muted); font-size:0.9rem; pointer-events:none; }
+        .search-box input { width:100%; padding:11px 14px 11px 40px; border:1.5px solid #d5dce4; border-radius:12px; background:white; font-family:inherit; font-size:1rem; color:var(--ink); }
+        .search-box input::placeholder { color:var(--text-muted); font-size:0.88rem; }
+        .search-box input:focus { outline:none; border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,168,76,0.18); }
+        .search-vide { padding:20px 12px; text-align:center; font-size:0.86rem; color:var(--text-muted); }
+        .student-item[hidden], .search-vide[hidden] { display:none; }
+
         .student-list { padding:12px; }
         .student-item { display:flex; align-items:center; gap:14px; padding:12px; border-radius:14px; transition:all 0.2s; }
         .student-item:hover { background:rgba(201,168,76,0.04); transform:translateX(4px); }
@@ -392,7 +401,7 @@
                     <i class="bi bi-people" style="color:var(--gold);"></i>
                     Élèves
                 </div>
-                <span class="count-pill">{{ eleves|length }}</span>
+                <span class="count-pill" id="eleveCompteur" aria-live="polite">{{ eleves|length }}</span>
             </div>
 
             <!-- Récap paiements classe (rp calculé en Python, aucune requête ici) -->
@@ -423,10 +432,16 @@
             {% endif %}
 
             {% if eleves %}
+            <div class="search-box">
+                <i class="bi bi-search"></i>
+                <input type="search" id="rechercheEleve" placeholder="Rechercher un nom ou un matricule"
+                       aria-label="Rechercher un élève par nom ou matricule" autocomplete="off">
+            </div>
             <div class="student-list">
                 {% for eleve in eleves %}
                 {% set sc = paiements.get(eleve.id) %}
-                <div class="student-item" data-eleve-id="{{ eleve.id }}">
+                <div class="student-item" data-eleve-id="{{ eleve.id }}"
+                     data-recherche="{{ eleve.prenom }} {{ eleve.nom }} {{ eleve.matricule }}">
                     <div class="student-avatar">{{ eleve.prenom[0] }}{{ eleve.nom[0] }}</div>
                     <div class="student-info">
                         <div class="student-name">{{ eleve.prenom }} {{ eleve.nom }}</div>
@@ -465,6 +480,7 @@
                     </a>
                 </div>
                 {% endfor %}
+                <div class="search-vide" id="rechercheVide" hidden>Aucun élève trouvé. Vérifiez l'orthographe ou essayez le matricule.</div>
             </div>
             {% else %}
             <div class="empty-state">
@@ -555,6 +571,32 @@
     const nombreEleves  = {{ eleves|length }};
     const nombreMatieres = {{ matieres|length }};
 
+    // ── Recherche d'élève (sans tenir compte des accents, des majuscules ni de l'ordre des mots) ──
+    const rechercheEleve = document.getElementById('rechercheEleve');
+    if (rechercheEleve) {
+        const normaliser = t => t.normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/g, '').toLowerCase();
+        const lignes = [...document.querySelectorAll('.student-item')]
+            .map(el => ({ el, texte: normaliser(el.dataset.recherche) }));
+
+        const filtrer = () => {
+            const mots = normaliser(rechercheEleve.value).split(/\s+/).filter(Boolean);
+            let visibles = 0;
+            lignes.forEach(l => {
+                const ok = mots.every(m => l.texte.includes(m));
+                l.el.hidden = !ok;
+                if (ok) visibles++;
+            });
+            document.getElementById('rechercheVide').hidden = visibles > 0;
+            document.getElementById('eleveCompteur').textContent =
+                mots.length ? `${visibles} / ${lignes.length}` : lignes.length;
+        };
+        rechercheEleve.addEventListener('input', filtrer);
+        rechercheEleve.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { rechercheEleve.value = ''; filtrer(); }
+        });
+        window.addEventListener('pageshow', filtrer);   // retour arrière du navigateur
+    }
+
     // ── Dropdown bulletins ──
     function toggleBulletinDropdown(e) {
         const dd = document.getElementById('bulletinDropdown');
@@ -633,4 +675,3 @@
 </script>
 </body>
 </html>
-
