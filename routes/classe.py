@@ -5,6 +5,11 @@ from utils import login_required, nb_matieres_classe
 classe_bp = Blueprint('classe', __name__, url_prefix='/ecole')
 
 
+def _nb_archives(classe_id):
+    """Élèves archivés de la classe : la supprimer effacerait aussi leurs notes et paiements."""
+    return Eleve.query.filter_by(classe_id=classe_id, archive=True).count()
+
+
 @classe_bp.route('/add_classe', methods=['GET', 'POST'])
 @login_required
 def add_classe():
@@ -23,8 +28,9 @@ def add_classe():
                     return redirect(url_for('classe.add_classe'))
 
                 # Vérifier les doublons
-                if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom).first():
-                    flash("Une classe avec ce nom existe déjà.", "warning")
+                if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom,
+                                          annee_scolaire=annee_scolaire).first():
+                    flash("Une classe avec ce nom existe déjà pour cette année.", "warning")
                     return redirect(url_for('classe.add_classe'))
 
                 classe = Classe(
@@ -55,11 +61,12 @@ def add_classe():
                 existing = Classe.query.filter(
                     Classe.ecole_id == session['ecole_id'],
                     Classe.nom == nom,
+                    Classe.annee_scolaire == annee_scolaire,
                     Classe.id != classe.id
                 ).first()
 
                 if existing:
-                    flash("Une classe avec ce nom existe déjà.", "warning")
+                    flash("Une classe avec ce nom existe déjà pour cette année.", "warning")
                     return redirect(url_for('classe.add_classe'))
 
                 classe.nom = nom
@@ -83,6 +90,11 @@ def add_classe():
 
                 if nb_eleves > 0 or nb_matieres > 0:
                     flash(f"Impossible de supprimer la classe '{nom}'. Elle contient {nb_eleves} élève(s) et {nb_matieres} matière(s).", "warning")
+                    return redirect(url_for('classe.add_classe'))
+
+                nb_archives = _nb_archives(classe.id)
+                if nb_archives:
+                    flash(f"Impossible de supprimer la classe '{nom}' : elle contient {nb_archives} élève(s) archivé(s). Leurs notes et leurs paiements seraient perdus.", "warning")
                     return redirect(url_for('classe.add_classe'))
 
                 db.session.delete(classe)
@@ -129,8 +141,9 @@ def add_classe_ar():
                     return redirect(url_for('classe.add_classe_ar'))
 
                 # Vérifier les doublons
-                if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom).first():
-                    flash("قسم بهذا الاسم موجود مسبقاً.", "warning")
+                if Classe.query.filter_by(ecole_id=session['ecole_id'], nom=nom,
+                                          annee_scolaire=annee_scolaire).first():
+                    flash("قسم بهذا الاسم موجود مسبقاً لهذه السنة.", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
 
                 classe = Classe(
@@ -159,11 +172,12 @@ def add_classe_ar():
                 existing = Classe.query.filter(
                     Classe.ecole_id == session['ecole_id'],
                     Classe.nom == nom,
+                    Classe.annee_scolaire == annee_scolaire,
                     Classe.id != classe.id
                 ).first()
 
                 if existing:
-                    flash("قسم بهذا الاسم موجود مسبقاً.", "warning")
+                    flash("قسم بهذا الاسم موجود مسبقاً لهذه السنة.", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
 
                 classe.nom = nom
@@ -183,6 +197,11 @@ def add_classe_ar():
 
                 if nb_eleves > 0 or nb_matieres > 0:
                     flash(f"لا يمكن حذف القسم '{nom}'. يحتوي على {nb_eleves} تلميذ(ة) و {nb_matieres} مادة(ات).", "warning")
+                    return redirect(url_for('classe.add_classe_ar'))
+
+                nb_archives = _nb_archives(classe.id)
+                if nb_archives:
+                    flash(f"لا يمكن حذف القسم '{nom}': يحتوي على {nb_archives} تلميذ(ة) في الأرشيف، وستضيع نقطهم ومدفوعاتهم.", "warning")
                     return redirect(url_for('classe.add_classe_ar'))
 
                 db.session.delete(classe)

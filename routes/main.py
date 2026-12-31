@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, session, redirect, url_for, flash,
 from sqlalchemy import func
 
 from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Scolarite, Paiement
+from utils import creneau_visible
 from utils import login_required, matieres_de_classe
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -29,7 +30,7 @@ def _nb_matieres_par_classe(classe_ids):
     vus, compte = set(), {}
     for classe_id, matiere_id in (db.session.query(Creneau.classe_id, Matiere.id)
                                   .join(Matiere, Matiere.id == Creneau.matiere_id)
-                                  .filter(Creneau.classe_id.in_(classe_ids)).all()):
+                                  .filter(Creneau.classe_id.in_(classe_ids), creneau_visible()).all()):
         if (classe_id, matiere_id) not in vus:
             vus.add((classe_id, matiere_id))
             compte[classe_id] = compte.get(classe_id, 0) + 1

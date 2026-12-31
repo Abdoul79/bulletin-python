@@ -20,6 +20,7 @@ from flask import Blueprint, render_template, abort, session, send_file
 from sqlalchemy import func
 
 from models import db, Ecole, Classe, Eleve, Matiere, Creneau, Note
+from utils import creneau_visible
 from utils import login_required      # redirige vers auth.login si non connecté
 from certificat_pdf import generer_certificats
 from pro import pro_required
@@ -131,7 +132,7 @@ def _charger_stats(classe_ids, coefficients_actifs=False):
     vus = set()
     for classe_id, matiere in (db.session.query(Creneau.classe_id, Matiere)
                                .join(Matiere, Matiere.id == Creneau.matiere_id)
-                               .filter(Creneau.classe_id.in_(classe_ids))
+                               .filter(Creneau.classe_id.in_(classe_ids), creneau_visible())
                                .order_by(Matiere.nom).all()):
         if (classe_id, matiere.id) not in vus:
             vus.add((classe_id, matiere.id))

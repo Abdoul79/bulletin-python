@@ -4,8 +4,8 @@ Gestion des élèves : ajout / modification / archivage / restauration (FR + AR)
 """
 from flask import (Blueprint, render_template, request, redirect,
                    url_for, session, flash, current_app)
-from models import db, Classe, Eleve, Note, Ecole, MatriculeUsed
-from utils import login_required
+from models import db, Classe, Creneau, Eleve, Matiere, Note, Ecole, MatriculeUsed
+from utils import login_required, RETIRE
 from security import clean_text, like_escape, preparer_image, security_log
 from import_eleves import (CHAMPS, TAILLE_MAX, FichierRefuse, analyser, deballer,
                            detecter_entete, deviner_colonnes, deviner_ordre, emballer,
@@ -571,6 +571,24 @@ def archives_eleves():
     )
 
 
+def _rattacher_matieres(eleve, ecole_id):
+    """
+    Élève restauré : ses notes dans une matière supprimée entre-temps reviennent dans le
+    catalogue, soit vers la matière recréée sous le même nom, soit en rétablissant l'ancienne.
+    """
+    ids = db.session.query(Note.matiere_id).filter(Note.eleve_id == eleve.id)
+    for ancienne in Matiere.query.filter(Matiere.id.in_(ids), Matiere.ecole_id.is_(None)).all():
+        nouvelle = Matiere.query.filter(Matiere.ecole_id == ecole_id,
+                                        db.func.lower(Matiere.nom) == ancienne.nom.lower()).first()
+        if nouvelle:
+            Note.query.filter_by(eleve_id=eleve.id, matiere_id=ancienne.id) \
+                      .update({'matiere_id': nouvelle.id}, synchronize_session=False)
+        else:
+            ancienne.ecole_id = ecole_id
+            Creneau.query.filter_by(matiere_id=ancienne.id, jour=RETIRE) \
+                         .update({'jour': None}, synchronize_session=False)
+
+
 @eleve_bp.route('/archives/restaurer/<int:eleve_id>', methods=['POST'])
 @login_required
 def restaurer_eleve(eleve_id):
@@ -586,6 +604,7 @@ def restaurer_eleve(eleve_id):
     eleve.archive       = False
     eleve.date_archive  = None
     eleve.motif_archive = None
+    _rattacher_matieres(eleve, session['ecole_id'])
     db.session.commit()
 
     flash(m['restaure'].format(nom=f"{eleve.prenom} {eleve.nom}", classe=classe.nom), 'success')

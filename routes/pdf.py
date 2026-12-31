@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, make_response, session, redirect, url_for, flash, request
 from sqlalchemy import func
 from models import db, Classe, Matiere, Eleve, Note, Ecole
-from utils import login_required, get_eleve_rang, matieres_de_classe
+from utils import login_required, get_eleve_rang, matieres_de_classe, matieres_du_bulletin
 from utils import calculer_classement as classement_sans_coef
 from pro import pro_required
 from coefficients import (classement_pondere, coefficients_actifs,
@@ -126,7 +126,7 @@ def _preparer_donnees_bulletin(eleve, classement=None, moyenne_classe=None, mati
     classe = eleve.classe
 
     if matiere_dict is None:
-        matiere_dict = _charger_matieres(classe.id)
+        matiere_dict = {m.id: m.nom for m in matieres_du_bulletin(eleve)}
     if coefs is None:
         coefs = _charger_coefs(classe.id)
     if classement is None:

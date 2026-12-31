@@ -11,8 +11,8 @@ FR + AR
 from flask import (Blueprint, render_template, request, redirect,
                    url_for, session, flash, current_app)
 from models import (db, Classe, Matiere, Creneau, Note, Ecole,
-                    Professeur, ProfesseurAffectation)
-from utils import login_required
+                    Professeur, ProfesseurAffectation, Eleve)
+from utils import login_required, creneau_visible, RETIRE
 from coefficients import (coefficients_actifs, coefficients_de_classe,
                           parse_coefficient)
 from datetime import datetime, timedelta, date
@@ -37,6 +37,7 @@ MSG = {
         'ajoutee':         "Matière « {nom} » ajoutée.",
         'modifiee':        "Matière « {nom} » mise à jour.",
         'supprimee':       "Matière « {nom} » supprimée avec {n} note(s).",
+        'archives_gardees': "Les notes de {n} élève(s) archivé(s) dans « {nom} » sont conservées dans l'archive.",
         'creneau_ajoute':  "Créneau « {nom} » ajouté à l'emploi du temps.",
         'creneau_modifie': "Créneau « {nom} » mis à jour.",
         'creneau_supprime': "Créneau « {nom} » retiré de l'emploi du temps (les notes sont conservées).",
@@ -56,6 +57,7 @@ MSG = {
         'ajoutee':         "تمت إضافة المادة '{nom}' بنجاح.",
         'modifiee':        "تم تعديل المادة '{nom}'.",
         'supprimee':       "تم حذف المادة '{nom}' مع {n} نقطة(ات).",
+        'archives_gardees': "نقط {n} تلميذ(ة) مؤرشف(ين) في المادة '{nom}' محفوظة في الأرشيف.",
         'creneau_ajoute':  "تمت إضافة حصة '{nom}' إلى الجدول.",
         'creneau_modifie': "تم تعديل حصة '{nom}'.",
         'creneau_supprime': "تم حذف حصة '{nom}' من الجدول (النقط محفوظة).",
@@ -161,12 +163,13 @@ def _ecole_arabe(ecole):
 
 
 def _compter_notes(matieres):
-    """nb_notes de chaque matière en UNE requête"""
+    """nb_notes de chaque matière en UNE requête (élèves archivés non comptés)"""
     ids = [m.id for m in matieres]
     counts = {}
     if ids:
         rows = db.session.query(Note.matiere_id, db.func.count(Note.id)) \
-                         .filter(Note.matiere_id.in_(ids)) \
+                         .join(Eleve, Eleve.id == Note.eleve_id) \
+                         .filter(Note.matiere_id.in_(ids), Eleve.archive == False) \
                          .group_by(Note.matiere_id).all()
         counts = dict(rows)
     for m in matieres:
@@ -324,7 +327,7 @@ def _gerer_creneaux(classe_id, lang):
     if request.method == 'POST':
         return _post_creneaux(classe_id, lang)
 
-    creneaux = (Creneau.query.filter_by(classe_id=classe_id)
+    creneaux = (Creneau.query.filter_by(classe_id=classe_id).filter(creneau_visible())
                 .order_by(Creneau.jour, Creneau.heure).all())
 
     # Matières du catalogue proposées dans la liste déroulante
@@ -385,6 +388,44 @@ def toggle_coefficients():
 #  2) CATALOGUE DES MATIÈRES DE L'ÉTABLISSEMENT
 # ─────────────────────────────────────────────
 
+def _supprimer_matiere(mat):
+    """
+    Supprime une matière et les notes des élèves ACTIFS (pas de commit ici).
+    Si des élèves archivés y ont des notes, la matière est seulement retirée du
+    catalogue et des classes : l'archive et ses bulletins ne changent pas.
+    Retourne (notes supprimées, élèves archivés dont les notes sont gardées).
+    """
+    archives = (db.session.query(Note.eleve_id, Eleve.classe_id)
+                .join(Eleve, Eleve.id == Note.eleve_id)
+                .filter(Note.matiere_id == mat.id, Eleve.archive == True)  # noqa: E712
+                .distinct().all())
+    actifs = db.session.query(Eleve.id).filter(Eleve.archive == False)     # noqa: E712
+
+    # Ordre obligatoire : affectations → notes → créneaux → matière
+    # (si ProfesseurAffectation est lié à creneau_id, adapter cette ligne)
+    ProfesseurAffectation.query.filter_by(matiere_id=mat.id) \
+                               .delete(synchronize_session=False)
+    nb_notes = Note.query.filter(Note.matiere_id == mat.id, Note.eleve_id.in_(actifs)) \
+                         .delete(synchronize_session=False)
+
+    # Coefficient à garder pour les bulletins archivés de chaque classe
+    classes = {classe_id for _, classe_id in archives}
+    coefs = dict(db.session.query(Creneau.classe_id, db.func.max(Creneau.coefficient))
+                 .filter(Creneau.matiere_id == mat.id)
+                 .group_by(Creneau.classe_id).all())
+    Creneau.query.filter_by(matiere_id=mat.id).delete(synchronize_session=False)
+
+    if archives:
+        for classe_id in classes & coefs.keys():
+            db.session.add(Creneau(classe_id=classe_id, matiere_id=mat.id, jour=RETIRE,
+                                   coefficient=coefs[classe_id] or 1))
+        mat.ecole_id = None
+    else:
+        db.session.expire(mat)
+        db.session.delete(mat)
+    return nb_notes, len(archives)
+
+
 def _gerer_catalogue(lang):
     m        = MSG[lang]
     ar       = lang == 'ar'
@@ -434,19 +475,12 @@ def _gerer_catalogue(lang):
                     flash(m['non_autorise'], 'error')
                     return retour()
 
-                nom      = mat.nom
-                nb_notes = Note.query.filter_by(matiere_id=mat.id).count()
-                # Ordre obligatoire : affectations → notes → créneaux → matière
-                # (si ProfesseurAffectation est lié à creneau_id, adapter cette ligne)
-                ProfesseurAffectation.query.filter_by(matiere_id=mat.id) \
-                                           .delete(synchronize_session=False)
-                Note.query.filter_by(matiere_id=mat.id) \
-                          .delete(synchronize_session=False)
-                Creneau.query.filter_by(matiere_id=mat.id) \
-                             .delete(synchronize_session=False)
-                db.session.delete(mat)
+                nom = mat.nom
+                nb_notes, nb_archives = _supprimer_matiere(mat)
                 db.session.commit()
                 flash(m['supprimee'].format(nom=nom, n=nb_notes), 'success')
+                if nb_archives:
+                    flash(m['archives_gardees'].format(nom=nom, n=nb_archives), 'success')
 
         except Exception as e:
             db.session.rollback()
@@ -479,3 +513,4 @@ def catalogue_matieres_ar():
         flash("Accès non autorisé à cette page.", "error")
         return redirect(url_for('main.dashboard'))
     return _gerer_catalogue('ar')
+

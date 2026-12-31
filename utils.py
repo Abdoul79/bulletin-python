@@ -27,19 +27,45 @@ def login_required(f):
 #  une matière dès qu'elle a au moins un créneau pour elle.
 # ─────────────────────────────────────────────
 
+# Matière supprimée du catalogue alors que des élèves ARCHIVÉS y ont des notes :
+#   • matiere.ecole_id = NULL  → elle disparaît du catalogue, ses notes d'archive restent ;
+#   • un créneau jour = RETIRE → garde seulement le coefficient, pour les anciens bulletins.
+RETIRE = 'ARCHIVE'
+
+
+def creneau_visible():
+    """Filtre SQL : ignore les créneaux gardés uniquement pour les archives."""
+    return Creneau.jour.is_distinct_from(RETIRE)
+
+
 def matieres_de_classe(classe_id):
     """Matières DISTINCTES d'une classe (via ses créneaux), triées par nom."""
-    ids = db.session.query(Creneau.matiere_id).filter(Creneau.classe_id == classe_id)
+    ids = db.session.query(Creneau.matiere_id).filter(Creneau.classe_id == classe_id, creneau_visible())
     return (Matiere.query
             .filter(Matiere.id.in_(ids))
             .order_by(Matiere.nom)
             .all())
 
 
+def matieres_du_bulletin(eleve):
+    """
+    Matières à afficher sur le bulletin d'un élève : celles de sa classe et, s'il est
+    archivé, toutes celles où il a une note, même retirées depuis.
+    """
+    matieres = matieres_de_classe(eleve.classe_id)
+    if not eleve.archive:
+        return matieres
+    ids = db.session.query(Note.matiere_id).filter(Note.eleve_id == eleve.id)
+    notees = Matiere.query.filter(Matiere.id.in_(ids)).all()
+    noms = {m.nom.strip().lower() for m in notees}       # matière recréée sous le même nom
+    return sorted(notees + [m for m in matieres if m.nom.strip().lower() not in noms],
+                  key=lambda m: m.nom)
+
+
 def nb_matieres_classe(classe_id):
     """Nombre de matières distinctes d'une classe."""
     return (db.session.query(func.count(func.distinct(Creneau.matiere_id)))
-            .filter(Creneau.classe_id == classe_id)
+            .filter(Creneau.classe_id == classe_id, creneau_visible())
             .scalar() or 0)
 
 
@@ -251,3 +277,4 @@ def safe_filename(filename: str, filename_utf8: str = None) -> str:
         return f'filename="{ascii_clean}"; filename*=UTF-8\'\'{encoded}'
     else:
         return f'filename="{ascii_clean}"'
+
