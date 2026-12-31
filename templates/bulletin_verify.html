@@ -49,11 +49,6 @@
         .bh-titre{font-size:0.75rem;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:0.5px;}
         .bh-annee{font-size:0.75rem;color:#4a5568;margin-top:2px;}
 
-        /* Drapeau CI */
-        .flag-ci{display:flex;height:30px;width:48px;border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,0.15);}
-        .flag-ci .fo{flex:1;background:#FF8C00;}
-        .flag-ci .fw{flex:1;background:#fff;}
-        .flag-ci .fg{flex:1;background:#228B22;}
 
         /* Infos élève */
         .eleve-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08);}
@@ -175,8 +170,6 @@
             <div class="bh-annee">Année scolaire {{ classe.annee_scolaire }}</div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-            <div class="flag-ci"><div class="fo"></div><div class="fw"></div><div class="fg"></div></div>
-            <div style="font-size:9px;color:#4a5568;text-align:right;">République de Côte d'Ivoire<br>Union — Discipline — Travail</div>
         </div>
     </div>
     <div class="eleve-row">
@@ -307,7 +300,7 @@
 
 <!-- Footer -->
 <div class="footer">
-    Vérification assurée par <a href="/">EduBulletin</a> — Système de gestion scolaire 🇨🇮
+    Vérification assurée par <a href="/">EduBulletin</a> — Système de gestion scolaire
 </div>
 
 </div><!-- end page -->

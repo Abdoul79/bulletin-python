@@ -84,7 +84,7 @@
             print-color-adjust: exact;
         }
 
-        .card-body { background:white;padding:10px 11px;display:table;width:100%;border-collapse:collapse; flex: 1;}
+        .card-body { background:white;padding:10px 11px;display:table;width:100%;border-collapse:separate; border-spacing:0; flex: 1;}
         .cb-photo { display:table-cell;vertical-align:top;width:52px; }
         .photo-placeholder { width:46px;height:58px;background:#f0ede7;border:1.5px solid #e0e0e0;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#ccc; }
         .photo-img { width:46px;height:58px;object-fit:cover;border-radius:4px;border:1.5px solid #e0e0e0;display:block; }
@@ -95,7 +95,7 @@
         .card-field strong { color:#0d1117;font-weight:700; }
 
         .card-foot {
-            background:#f8f8f8;border-top:1px solid #eee;padding:11px 3px;
+            background:#f8f8f8;border-top:1px solid #eee;padding:8px 11px;
             display:flex;justify-content:space-between;align-items:center;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -103,24 +103,13 @@
         }
         .cf-info { font-size:7px;color:#888;line-height:1.5; }
 
-        .flag-mini {
-            display:inline-table;border-collapse:collapse;border:1px solid #ccc;
-            flex-shrink:0;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
-        .flag-mini td { width:9px;height:14px;padding:0;border:none; }
-        .fm-g { background:#228B22 !important; }
-        .fm-w { background:#FFFFFF !important; }
-        .fm-o { background:#FF8C00 !important; }
-
         @media print {
             body { background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact; }
             .controls { display:none !important; }
             .page-a4 { width:100%;margin:0;padding:0;box-shadow:none;min-height:unset; }
             .cards-grid { gap:5mm; }
             .id-card { box-shadow:none;break-inside:avoid;page-break-inside:avoid; }
-            .card-top,.card-stripe,.card-foot,.ct-logo-box,.flag-mini,.fm-g,.fm-w,.fm-o {
+            .card-top,.card-stripe,.card-foot,.ct-logo-box {
                 -webkit-print-color-adjust:exact;print-color-adjust:exact;
             }
         }
@@ -178,11 +167,6 @@
                     {{ ecole.adresse or ecole.ville or '' }}
                     {% if ecole.telephone %} — {{ ecole.telephone }}{% endif %}
                 </div>
-                <table class="flag-mini"><tr>
-                    <td class="fm-g"></td>
-                    <td class="fm-w"></td>
-                    <td class="fm-o"></td>
-                </tr></table>
             </div>
 
         </div>

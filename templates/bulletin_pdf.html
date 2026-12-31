@@ -17,10 +17,9 @@
 
         /* ── Barre tricolore en haut ── */
         .topbar { width:100%;border-collapse:collapse;margin-bottom:0; }
-        .topbar td { height:8px;padding:0;border:none; }
-        .tb-o{background:#FF8C00;width:33.3%;} .tb-w{background:#FFF;width:33.3%;} .tb-g{background:#228B22;width:33.4%;}
+        .topbar td { height:8px;padding:0;border:none; background:#c9a84c; }
 
-        /* ── Header principal : logo+infos école | drapeau | photo élève ── */
+        /* ── Header principal : infos école | photo élève ── */
         .bul-header {
             width:100%; border-collapse:collapse;
             border-bottom:3px solid #FF8C00;
@@ -36,12 +35,6 @@
         .bh-title  { font-size:13px;font-weight:700;color:#0d1117;letter-spacing:0.4px;margin-bottom:2px; }
         .bh-year   { font-size:10px;color:#666; }
 
-        /* Drapeau CI centré */
-        .flag-country { font-size:9px;font-weight:700;color:#228B22;margin-bottom:5px; }
-        .flag-css { border-collapse:collapse;margin:0 auto 5px;border:2px solid #bbb; }
-        .flag-css td { width:28px;height:48px;border:none;padding:0; }
-        .f-o{background:#FF8C00;} .f-w{background:#FFF;border-left:1px solid #eee;border-right:1px solid #eee;} .f-g{background:#228B22;}
-        .flag-devise { font-size:7px;font-weight:700;color:#555;letter-spacing:0.2px; }
 
         /* Photo élève */
         .eleve-photo {
@@ -108,26 +101,13 @@
 <!-- PAGE UNIQUE — BULLETIN -->
 <div class="page">
 
-    <!-- Barre tricolore CI -->
-    <table class="topbar"><tr>
-        <td class="tb-o"></td><td class="tb-w"></td><td class="tb-g"></td>
-    </tr></table>
+    <!-- Barre de couleur -->
+    <table class="topbar"><tr><td></td></tr></table>
 
     <div class="page-inner">
 
-        <!-- ══ HEADER : Drapeau gauche | École centré | Photo droite bord ══ -->
+        <!-- ══ HEADER : École centré | Photo droite bord ══ -->
         <div style="position:relative;border-bottom:3px solid #FF8C00;padding-bottom:10px;margin-bottom:12px;min-height:90px;">
-
-            <!-- Drapeau — collé à gauche -->
-            <div style="position:absolute;left:0;top:50%;transform:translateY(-50%);text-align:center;width:100px;">
-                <div class="flag-country">République de<br>Côte d'Ivoire</div>
-                <table class="flag-css"><tr>
-                    <td class="f-o"></td>
-                    <td class="f-w"></td>
-                    <td class="f-g"></td>
-                </tr></table>
-                <div class="flag-devise">Union — Discipline — Travail</div>
-            </div>
 
             <!-- Infos école — parfaitement centré sur toute la largeur -->
             <div style="text-align:center;padding:10px 90px;">
@@ -158,7 +138,7 @@
                         <td class="lbl">Nom et Prénoms :</td>
                         <td>{{ eleve.nom }} {{ eleve.prenom }}</td>
                         <td class="lbl">Sexe :</td>
-                        <td>{{ 'Masculin' if eleve.sexe == 'M' else 'Féminin' }}</td>
+                        <td>{{ 'Masculin' if eleve.sexe == 'M' else 'Féminin' if eleve.sexe == 'F' else 'Non renseigné' }}</td>
                     </tr>
                     <tr>
                         <td class="lbl">Date de naissance :</td>

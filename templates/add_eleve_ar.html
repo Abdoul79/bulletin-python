@@ -120,6 +120,11 @@
         .btn-danger-outline:hover { background:rgba(196,98,45,0.06); border-color:var(--rust); }
         .btn-green { display:flex; align-items:center; gap:7px; padding:8px 16px; background:rgba(39,174,96,0.06); border:1.5px solid rgba(39,174,96,0.3); border-radius:50px; font-family:'Cairo',sans-serif; font-size:0.82rem; font-weight:600; color:var(--success-color); cursor:pointer; transition:all 0.2s; }
         .btn-green:hover { background:rgba(39,174,96,0.12); }
+        .btn-gold { display:flex; align-items:center; gap:7px; padding:8px 16px; background:rgba(201,168,76,0.1); border:1.5px solid rgba(201,168,76,0.45); border-radius:50px; font-family:'Cairo',sans-serif; font-size:0.82rem; font-weight:600; color:#7a5c10; cursor:pointer; transition:all 0.2s; }
+        .btn-gold:hover, .btn-gold.actif { background:rgba(201,168,76,0.3); }
+        .vide { color:#a16207; background:rgba(201,168,76,0.14); border-radius:6px; padding:2px 8px; font-size:0.76rem; font-weight:600; white-space:nowrap; }
+        .btn-import { margin-right:auto; display:flex; align-items:center; gap:8px; padding:9px 16px; border-radius:12px; background:var(--gold); color:var(--ink); font-size:0.85rem; font-weight:700; text-decoration:none; }
+        .btn-import:hover { background:var(--gold-light); }
         .btn-green:disabled { opacity:0.6; cursor:wait; }
 
         .search-wrap { position:relative; margin-bottom:20px; }
@@ -249,6 +254,9 @@
         <div class="form-card-header">
             <div class="form-card-icon"><i class="bi bi-person-plus-fill"></i></div>
             <div class="form-card-title" id="formTitle">إضافة تلميذ جديد</div>
+            <a href="{{ url_for('eleve.importer_eleves', classe_id=classe.id, lang='ar') }}" class="btn-import">
+                <i class="bi bi-file-earmark-spreadsheet"></i> استيراد قائمة Excel
+            </a>
         </div>
         <div class="form-card-body">
             <form method="POST" id="eleveForm" enctype="multipart/form-data">
@@ -350,6 +358,12 @@
         </div>
         {% if eleves %}
         <div class="section-actions">
+            {% set nb_incomplets = eleves | rejectattr('date_naissance') | list | length + eleves | selectattr('date_naissance') | rejectattr('sexe') | list | length %}
+            {% if nb_incomplets %}
+            <button type="button" class="btn-gold" id="incompletsBtn" aria-pressed="false">
+                <i class="bi bi-pencil-square"></i> للإكمال ({{ nb_incomplets }})
+            </button>
+            {% endif %}
             <button type="button" class="btn-green" id="exportPdf"
                     data-classe="{{ classe.nom }}" data-annee="{{ classe.annee_scolaire }}" data-total="{{ eleves|length }}">
                 <i class="bi bi-file-earmark-pdf"></i> تصدير PDF
@@ -387,7 +401,7 @@
                 </thead>
                 <tbody>
                     {% for e in eleves %}
-                    <tr>
+                    <tr{% if not e.date_naissance or not e.sexe %} data-incomplet{% endif %}>
                         <td><div class="row-num">{{ loop.index }}</div></td>
                         <td>
                             {% if e.photo_url %}
@@ -405,12 +419,14 @@
                         </td>
                         <td class="searchable" style="font-weight:600;">{{ e.prenom }}</td>
                         <td class="searchable" style="font-weight:600;">{{ e.nom }}</td>
-                        <td class="searchable">{% if e.date_naissance %}{{ e.date_naissance.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+                        <td class="searchable">{% if e.date_naissance %}{{ e.date_naissance.strftime('%d/%m/%Y') }}{% else %}<span class="vide">للإكمال</span>{% endif %}</td>
                         <td>
                             {% if e.sexe == 'M' %}
                             <span class="badge-male"><i class="bi bi-gender-male"></i> ذكر</span>
-                            {% else %}
+                            {% elif e.sexe == 'F' %}
                             <span class="badge-female"><i class="bi bi-gender-female"></i> أنثى</span>
+                            {% else %}
+                            <span class="vide">للإكمال</span>
                             {% endif %}
                         </td>
                         <td class="searchable">{% if e.tuteur %}{{ e.tuteur }}{% else %}<span class="text-dash">—</span>{% endif %}</td>
@@ -573,6 +589,11 @@
         }
     }
 
+    // تاريخ الميلاد والجنس : إلزاميان عند الإضافة، لا عند تعديل تلميذ مستورد
+    function exigerInfos(oui) {
+        ['date_naissance', 'sexe'].forEach(id => { document.getElementById(id).required = oui; });
+    }
+
     // ── Réinitialiser formulaire ─────────────────────────
     function resetForm() {
         document.getElementById('formTitle').textContent = 'إضافة تلميذ جديد';
@@ -583,6 +604,7 @@
         document.getElementById('btnReset').style.display = 'none';
         setPhotoFromUrl('');
         photoInput.value = '';
+        exigerInfos(true);
     }
 
     // ── Modifier ─────────────────────────────────────────
@@ -600,6 +622,7 @@
             document.getElementById('matricule').value = this.dataset.matricule;
             document.getElementById('btnReset').style.display = 'flex';
             setPhotoFromUrl(this.dataset.photo);
+            exigerInfos(false);
             document.getElementById('eleveForm').scrollIntoView({ behavior:'smooth' });
         });
     });
@@ -619,17 +642,24 @@
     }
 
     // ── Recherche ─────────────────────────────────────────
-    document.getElementById('searchInput')?.addEventListener('input', function() {
-        const q = this.value.toLowerCase().trim();
+    let seulementIncomplets = false;
+    function filtrerEleves() {
+        const q = document.getElementById('searchInput').value.toLowerCase().trim();
         let count = 0;
         document.querySelectorAll('#elevesTable tbody tr').forEach(row => {
-            if(!q) { row.style.display=''; count++; return; }
             const text = Array.from(row.querySelectorAll('.searchable')).map(c=>c.textContent.toLowerCase()).join(' ');
-            const show = text.includes(q);
+            const show = text.includes(q) && (!seulementIncomplets || 'incomplet' in row.dataset);
             row.style.display = show ? '' : 'none';
             if(show) count++;
         });
-        document.getElementById('noResultMsg').style.display = (q && count===0) ? 'block' : 'none';
+        document.getElementById('noResultMsg').style.display = count===0 ? 'block' : 'none';
+    }
+    document.getElementById('searchInput')?.addEventListener('input', filtrerEleves);
+    document.getElementById('incompletsBtn')?.addEventListener('click', function() {
+        seulementIncomplets = !seulementIncomplets;
+        this.classList.toggle('actif', seulementIncomplets);
+        this.setAttribute('aria-pressed', seulementIncomplets);
+        filtrerEleves();
     });
 
     // ── Export PDF : liste des élèves ─────────────────────
@@ -727,6 +757,3 @@ document.getElementById('exportPdf')?.addEventListener('click', async function (
 </script>
 </body>
 </html>
-
-
-

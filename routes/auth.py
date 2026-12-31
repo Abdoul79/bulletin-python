@@ -803,7 +803,7 @@ def envoyer_email_reset(destinataire_email, destinataire_nom, reset_url):
     <!-- Footer -->
     <div style="background:#f8f9fa;border-top:1px solid #e8edf2;padding:16px 32px;text-align:center;">
       <p style="color:#aab0ba;font-size:10px;margin:0;">
-        EduBulletin — Système de gestion scolaire 🇨🇮<br>
+        EduBulletin — Système de gestion scolaire <br>
         Cet email a été envoyé à {destinataire_email_html}
       </p>
     </div>

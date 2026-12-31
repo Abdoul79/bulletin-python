@@ -46,7 +46,7 @@
             padding: 9px 12px;
             display: table;
             width: 100%;
-            border-collapse: collapse;
+            border-collapse:separate; border-spacing:0;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
@@ -70,7 +70,7 @@
         }
 
         /* Corps */
-        .card-body { background:white;padding:10px 12px;display:table;width:100%;border-collapse:collapse; flex: 1; }
+        .card-body { background:white;padding:10px 12px;display:table;width:100%;border-collapse:separate; border-spacing:0; flex: 1; }
         .cb-photo { display:table-cell;vertical-align:top;width:52px; }
 
         /* Fix 1 : photo agrandie */
@@ -90,27 +90,13 @@
             padding: 6px 12px;
             display: table;
             width: 100%;
-            border-collapse: collapse;
+            border-collapse:separate; border-spacing:0;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
             margin-top: auto;
         }
         .cf-left  { display:table-cell;font-size:7.5px;color:#888;vertical-align:middle; }
         .cf-right { display:table-cell;text-align:right;font-size:7.5px;color:#888;vertical-align:middle;line-height:1.5; }
-
-        /* ===== DRAPEAU ===== */
-        .flag-mini {
-            display:inline-table;
-            border-collapse:collapse;
-            border:1px solid #ccc;
-            vertical-align:middle;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
-        .flag-mini td { width:9px;height:14px;padding:0;border:none; }
-        .fm-g { background:#228B22 !important; }
-        .fm-w { background:#FFF    !important; }
-        .fm-o { background:#FF8C00 !important; }
 
         /* ===== PRINT ===== */
         @media print {
@@ -127,8 +113,7 @@
             .id-card { box-shadow:none;break-inside:avoid;page-break-inside:avoid; }
 
             .card-top, .card-stripe, .card-foot,
-            .ct-logo-box, .flag-mini,
-            .fm-g, .fm-w, .fm-o {
+            .ct-logo-box {
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
@@ -183,13 +168,6 @@
                     {{ classe.annee_scolaire }}<br>
                     {{ ecole.adresse or ecole.ville or '' }}
                     {% if ecole.telephone %} — {{ ecole.telephone }}{% endif %}
-                </td>
-                <td class="cf-left">
-                    <table class="flag-mini"><tr>
-                        <td class="fm-g"></td>
-                        <td class="fm-w"></td>
-                        <td class="fm-o"></td>
-                    </tr></table>
                 </td>
             </tr></table>
 

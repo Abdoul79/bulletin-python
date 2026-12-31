@@ -232,23 +232,6 @@ body {
     color: #888;
 }
 
-/* ===== DRAPEAU ===== */
-.flag-mini {
-    border-collapse: collapse;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-.flag-mini td {
-    width: 9px;
-    height: 14px;
-    padding: 0;
-}
-
-.fm-g { background: #228B22 !important; }
-.fm-w { background: #FFFFFF !important; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; }
-.fm-o { background: #FF8C00 !important; }
-
 /* ===== PRINT ===== */
 @media print {
     .controls { display: none; }
@@ -275,10 +258,7 @@ body {
     .card-top,
     .card-stripe,
     .card-foot,
-    .ct-logo-box,
-    .fm-g,
-    .fm-w,
-    .fm-o {
+    .ct-logo-box {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
@@ -339,14 +319,6 @@ body {
 
         <div class="card-foot">
             <div class="cf-right">{{ classe.annee_scolaire }}</div>
-
-            <table class="flag-mini">
-                <tr>
-                    <td class="fm-g"></td>
-                    <td class="fm-w"></td>
-                    <td class="fm-o"></td>
-                </tr>
-            </table>
         </div>
 
     </div>

@@ -24,15 +24,8 @@
 
         /* بارة ثلاثية الألوان */
         .topbar { width:100%;border-collapse:collapse; }
-        .topbar td { height:8px;padding:0;border:none; }
-        .tb-g{background:#228B22;width:33.3%;} .tb-w{background:#FFF;width:33.3%;} .tb-o{background:#FF8C00;width:33.4%;}
+        .topbar td { height:8px;padding:0;border:none; background:#c9a84c; }
 
-        /* دراب CI */
-        .flag-country{font-size:9px;font-weight:700;color:#228B22;margin-bottom:5px;text-align:center;}
-        .flag-css{border-collapse:collapse;margin:0 auto 5px;border:2px solid #bbb;}
-        .flag-css td{width:28px;height:48px;border:none;padding:0;}
-        .f-o{background:#FF8C00;} .f-w{background:#FFF;border-left:1px solid #eee;border-right:1px solid #eee;} .f-g{background:#228B22;}
-        .flag-devise{font-size:7px;font-weight:700;color:#555;letter-spacing:0.2px;text-align:center;}
 
         /* معلومات المدرسة */
         .bh-edu    { font-size:8px;color:#999;font-weight:700;margin-bottom:4px; }
@@ -107,26 +100,13 @@
 <!-- صفحة واحدة — النشرة -->
 <div class="page">
 
-    <!-- بارة ثلاثية الألوان — ترتيب RTL: أخضر | أبيض | برتقالي -->
-    <table class="topbar"><tr>
-        <td class="tb-g"></td><td class="tb-w"></td><td class="tb-o"></td>
-    </tr></table>
+    <!-- Barre de couleur -->
+    <table class="topbar"><tr><td></td></tr></table>
 
     <div class="page-inner">
 
-        <!-- ══ HEADER RTL : صورة التلميذ يسار | المدرسة وسط | الدراب يمين ══ -->
+        <!-- ══ HEADER RTL : صورة التلميذ يسار | المدرسة وسط ══ -->
         <div style="position:relative; border-bottom:3px solid #FF8C00; padding-bottom:10px; margin-bottom:12px; min-height:90px;">
-
-            <!-- الدراب — ملاصق للحافة اليمنى (بداية RTL) -->
-            <div style="position:absolute; right:0; top:50%; transform:translateY(-50%); text-align:center; width:110px;">
-                <div class="flag-country">جمهورية<br>كوت ديفوار</div>
-                <table class="flag-css"><tr>
-                    <td class="f-g"></td>
-                    <td class="f-w"></td>
-                    <td class="f-o"></td>
-                </tr></table>
-                <div class="flag-devise">الاتحاد — الانضباط — العمل</div>
-            </div>
 
             <!-- اسم المدرسة — في المنتصف تماماً -->
             <div style="text-align:center; padding:10px 100px;">
@@ -157,7 +137,7 @@
                         <td class="lbl">الاسم الكامل :</td>
                         <td>{{ eleve.prenom }} {{ eleve.nom }}</td>
                         <td class="lbl">الجنس :</td>
-                        <td>{{ 'ذكر' if eleve.sexe == 'M' else 'أنثى' }}</td>
+                        <td>{{ 'ذكر' if eleve.sexe == 'M' else 'أنثى' if eleve.sexe == 'F' else 'غير محدد' }}</td>
                     </tr>
                     <tr>
                         <td class="lbl">تاريخ الازدياد :</td>
@@ -314,3 +294,4 @@
 </div><!-- end page -->
 </body>
 </html>
+

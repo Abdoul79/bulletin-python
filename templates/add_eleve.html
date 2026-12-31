@@ -103,6 +103,11 @@
         .btn-tbl-orange { border-color:rgba(255,140,0,0.35); background:rgba(255,140,0,0.07); color:#92400e; }
         .btn-tbl-orange:hover { background:rgba(255,140,0,0.14); }
         .btn-tbl-green { border-color:rgba(39,174,96,0.3); background:rgba(39,174,96,0.06); color:var(--success-color); }
+        .btn-tbl-gold { border-color:rgba(201,168,76,0.45); background:rgba(201,168,76,0.1); color:#7a5c10; }
+        .btn-tbl-gold:hover, .btn-tbl-gold.actif { background:rgba(201,168,76,0.28); }
+        .vide { color:#a16207; background:rgba(201,168,76,0.14); border-radius:6px; padding:2px 8px; font-size:0.76rem; font-weight:600; white-space:nowrap; }
+        .btn-import { margin-left:auto; display:flex; align-items:center; gap:8px; padding:11px 18px; border-radius:12px; background:rgba(39,174,96,0.08); border:1.5px solid rgba(39,174,96,0.3); color:var(--success-color); font-size:0.88rem; font-weight:700; text-decoration:none; }
+        .btn-import:hover { background:rgba(39,174,96,0.16); }
         .btn-tbl-green:hover { background:rgba(39,174,96,0.12); }
 
         .search-wrap { padding:20px 28px; border-bottom:1px solid var(--border); position:relative; }
@@ -217,6 +222,9 @@
                 <div class="form-card-title" id="form-title">Ajouter un élève</div>
                 <div class="form-card-sub">Remplissez les informations ci-dessous</div>
             </div>
+            <a href="{{ url_for('eleve.importer_eleves', classe_id=classe.id, lang='fr') }}" class="btn-import">
+                <i class="bi bi-file-earmark-spreadsheet"></i> Importer une liste Excel
+            </a>
         </div>
 
         <form method="POST" id="eleveForm" enctype="multipart/form-data">
@@ -278,6 +286,12 @@
             <div class="table-title">Liste des élèves <span class="count-badge">{{ eleves|length }}</span></div>
             {% if eleves|length > 0 %}
             <div class="table-actions">
+                {% set nb_incomplets = eleves | rejectattr('date_naissance') | list | length + eleves | selectattr('date_naissance') | rejectattr('sexe') | list | length %}
+                {% if nb_incomplets %}
+                <button class="btn-tbl btn-tbl-gold" id="incompletsBtn" aria-pressed="false">
+                    <i class="bi bi-pencil-square"></i> À compléter ({{ nb_incomplets }})
+                </button>
+                {% endif %}
                 <button class="btn-tbl btn-tbl-orange" id="archiveAllBtn">
                     <i class="bi bi-archive"></i> Tout archiver
                 </button>
@@ -305,7 +319,7 @@
                     </thead>
                     <tbody>
                         {% for e in eleves %}
-                        <tr>
+                        <tr{% if not e.date_naissance or not e.sexe %} data-incomplet{% endif %}>
                             <td><strong>{{ loop.index }}</strong></td>
                             <td>
                                 {% if e.photo_url %}<img src="{{ e.photo_url }}" class="tbl-photo" alt="{{ e.prenom }}">
@@ -314,8 +328,8 @@
                             <td class="searchable"><span class="m-badge"><i class="bi bi-hash"></i>{{ e.matricule }}</span></td>
                             <td class="searchable">{{ e.prenom }}</td>
                             <td class="searchable">{{ e.nom }}</td>
-                            <td class="searchable">{% if e.date_naissance %}{{ e.date_naissance.strftime('%d/%m/%Y') }}{% else %}–{% endif %}</td>
-                            <td><span class="s-badge {{ 'm' if e.sexe == 'M' else 'f' }}"><i class="bi bi-gender-{{ 'male' if e.sexe == 'M' else 'female' }}"></i>{{ 'M' if e.sexe == 'M' else 'F' }}</span></td>
+                            <td class="searchable">{% if e.date_naissance %}{{ e.date_naissance.strftime('%d/%m/%Y') }}{% else %}<span class="vide">À compléter</span>{% endif %}</td>
+                            <td>{% if e.sexe in ('M', 'F') %}<span class="s-badge {{ e.sexe|lower }}"><i class="bi bi-gender-{{ 'male' if e.sexe == 'M' else 'female' }}"></i>{{ e.sexe }}</span>{% else %}<span class="vide">À compléter</span>{% endif %}</td>
                             <td class="searchable">{{ e.tuteur or '–' }}</td>
                             <td class="searchable">{{ e.telephone_tuteur or '–' }}</td>
                             <td>
@@ -427,6 +441,9 @@ function setPhotoFromUrl(url){
     else{photoImg.src='';photoImg.style.display='none';photoIcon.style.display='';photoName.style.display='none';removeBtn.style.display='none';}
 }
 
+// Naissance et sexe : obligatoires à l'ajout, pas pour corriger un élève importé
+function exigerInfos(oui){['date_naissance','sexe'].forEach(id=>{document.getElementById(id).required=oui;});}
+
 // ── Reset form ──
 document.getElementById('resetFormBtn').addEventListener('click',()=>{
     document.getElementById('eleveForm').reset();
@@ -434,6 +451,7 @@ document.getElementById('resetFormBtn').addEventListener('click',()=>{
     document.getElementById('formAction').value='add';
     document.getElementById('eleveId').value='';
     document.getElementById('matricule').value=SUGGESTED;
+    exigerInfos(true);
     setPhotoFromUrl('');
 });
 
@@ -451,6 +469,7 @@ document.querySelectorAll('.btn-modifier').forEach(btn=>{
         document.getElementById('tuteur').value=btn.dataset.tuteur;
         document.getElementById('telephone_tuteur').value=btn.dataset.tel;
         setPhotoFromUrl(btn.dataset.photo);
+        exigerInfos(false);
         document.getElementById('eleveForm').scrollIntoView({behavior:'smooth'});
     });
 });
@@ -472,13 +491,21 @@ document.getElementById('archiveAllBtn')?.addEventListener('click',()=>{
 });
 
 // ── Recherche ──
-document.getElementById('searchInput')?.addEventListener('input',function(){
-    const t=this.value.toLowerCase();
+let seulementIncomplets=false;
+document.getElementById('incompletsBtn')?.addEventListener('click',function(){
+    seulementIncomplets=!seulementIncomplets;
+    this.classList.toggle('actif',seulementIncomplets);
+    this.setAttribute('aria-pressed',seulementIncomplets);
+    filtrerEleves();
+});
+document.getElementById('searchInput')?.addEventListener('input',filtrerEleves);
+function filtrerEleves(){
+    const t=document.getElementById('searchInput').value.toLowerCase();
     document.querySelectorAll('#elevesTable tbody tr').forEach(row=>{
         const match=[...row.querySelectorAll('.searchable')].some(td=>td.textContent.toLowerCase().includes(t));
-        row.style.display=t&&!match?'none':'';
+        row.style.display=(t&&!match)||(seulementIncomplets&&!('incomplet' in row.dataset))?'none':'';
     });
-});
+}
 
 // ── Export PDF ──
 document.getElementById('exportPdf')?.addEventListener('click', async function () {
@@ -542,4 +569,3 @@ document.getElementById('exportPdf')?.addEventListener('click', async function (
 </script>
 </body>
 </html>
-

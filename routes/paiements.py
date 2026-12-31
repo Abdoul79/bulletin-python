@@ -2,11 +2,15 @@
 routes/paiements.py
 Blueprint de gestion des paiements de scolarité
 """
+import re
+from collections import Counter
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from flask import (Blueprint, render_template, request, redirect, url_for,
                    flash, abort, session)
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from models import db, Eleve, Classe, Scolarite, Paiement, Ecole
 from utils import login_required      # redirige vers auth.login si non connecté
@@ -128,6 +132,116 @@ def definir_scolarite(eleve_id):
 
     template = get_template('definir_scolarite.html', 'definir_scolarite_ar.html', ecole)
     return render_template(template, ecole=ecole, eleve=eleve, classe=classe, scolarite=scolarite)
+
+
+# ══════════════════════════════════════════════════════════════
+#  DÉFINIR LES FRAIS DE TOUTE UNE CLASSE
+# ══════════════════════════════════════════════════════════════
+
+def _montant_entier(valeur):
+    """« 50 000 », « 50.000 » et « 50,000 » valent 50000 (jamais 50) : pas de centimes en FCFA."""
+    v = re.sub(r'\s', '', str(valeur or ''))
+    if re.fullmatch(r'\d{1,3}([.,]\d{3})+', v):
+        v = re.sub(r'[.,]', '', v)
+    return parse_montant(v)
+
+
+def _fcfa(montant):
+    return f'{montant:,.0f}'.replace(',', '\u00a0')      # insécable : lisible aussi en arabe
+
+
+@paiements_bp.route('/classe/<int:classe_id>/scolarite/definir', methods=['GET', 'POST'])
+@login_required
+def definir_scolarite_classe(classe_id):
+    """Un seul montant pour tous les élèves actifs de la classe (année de la classe)."""
+    ecole  = get_ecole()
+    classe = Classe.query.get_or_404(classe_id)
+    if classe.ecole_id != ecole.id:
+        abort(403)
+
+    lang = request.args.get('lang')
+    if lang not in ('fr', 'ar'):
+        lang = 'ar' if is_arabe(ecole) else 'fr'
+    ar = lang == 'ar'
+    ici = url_for('paiements.definir_scolarite_classe', classe_id=classe_id, lang=lang)
+    url_retour = url_for('main.dashboard_ar' if ar else 'main.dashboard')
+
+    eleves = Eleve.query.filter(Eleve.classe_id == classe_id, Eleve.archive == False)\
+                        .order_by(Eleve.nom, Eleve.prenom).all()
+    ids = [e.id for e in eleves]
+
+    # Recherche par élève et par année : un élève transféré garde ses frais et ses paiements
+    requete = Scolarite.query.filter(Scolarite.eleve_id.in_(ids),
+                                     Scolarite.annee_scolaire == classe.annee_scolaire)
+    if request.method == 'POST':
+        requete = requete.with_for_update()      # aucun paiement simultané pendant le calcul
+    frais = {s.eleve_id: s for s in requete.all()}
+    paye = dict(db.session.query(Scolarite.eleve_id, func.sum(Paiement.montant))
+                .join(Paiement, Paiement.scolarite_id == Scolarite.id)
+                .filter(Scolarite.eleve_id.in_(ids),
+                        Scolarite.annee_scolaire == classe.annee_scolaire)
+                .group_by(Scolarite.eleve_id).all())
+
+    if request.method == 'POST':
+        montant = _montant_entier(request.form.get('montant_total'))
+        if montant is None:
+            db.session.rollback()
+            flash('المبلغ غير صالح.' if ar else 'Montant invalide. Exemple : 50 000', 'error')
+            return redirect(ici)
+
+        garder = set(request.form.getlist('garder', type=int))
+        appliques = gardes = 0
+        trop_payes = []
+        for e in eleves:
+            s = frais.get(e.id)
+            if s and e.id in garder:
+                gardes += 1
+            elif s and paye.get(e.id, 0) > montant + 0.01:
+                trop_payes.append(f'{e.prenom} {e.nom}')     # déjà payé plus que ce montant
+            elif s:
+                s.montant_total = montant
+                s.classe_id = classe.id
+                appliques += 1
+            else:
+                db.session.add(Scolarite(eleve_id=e.id, classe_id=classe.id, montant_total=montant,
+                                         annee_scolaire=classe.annee_scolaire))
+                appliques += 1
+        try:
+            db.session.commit()
+        except IntegrityError:                   # même formulaire envoyé deux fois en même temps
+            db.session.rollback()
+            flash('لم يُحفظ شيء. أعد المحاولة.' if ar else "Rien n'a été enregistré. Réessayez.", 'error')
+            return redirect(ici)
+        security_log('scolarite_classe_definie', classe=classe_id, montant=montant, eleves=appliques)
+
+        if ar:
+            msg = f'رسوم {classe.nom}: تم تطبيق {_fcfa(montant)} FCFA على {appliques} تلميذ(ة).'
+            if gardes:
+                msg += f' احتفظ {gardes} بمبلغه الخاص.'
+        else:
+            msg = f'Scolarité de {classe.nom} : {_fcfa(montant)} FCFA appliqués à {appliques} élève(s).'
+            if gardes:
+                msg += f' {gardes} élève(s) gardent leur montant.'
+        flash(msg, 'success' if appliques else 'warning')
+        if trop_payes:
+            noms = ', '.join(trop_payes[:5]) + (f' (+{len(trop_payes) - 5})' if len(trop_payes) > 5 else '')
+            flash(f'لم يتغير المبلغ لأنهم دفعوا أكثر منه: {noms}' if ar
+                  else f'Non modifiés, car ils ont déjà payé plus que ce montant : {noms}', 'warning')
+        return redirect(url_retour)
+
+    # Montant de la classe = celui de la majorité ; les autres sont des cas particuliers à montrer
+    actuel = None
+    if frais:
+        valeur, nb = Counter(s.montant_total for s in frais.values()).most_common(1)[0]
+        if nb >= 2 and nb * 2 > len(frais):
+            actuel = valeur
+    particuliers = [dict(eleve=e, montant=_fcfa(frais[e.id].montant_total), paye=_fcfa(paye.get(e.id, 0)))
+                    for e in eleves if e.id in frais and frais[e.id].montant_total != actuel]
+
+    return render_template('definir_scolarite_classe.html', lang=lang, ecole=ecole, classe=classe,
+                           nb_eleves=len(eleves), nb_sans=len(eleves) - len(frais),
+                           actuel=_fcfa(actuel) if actuel else '', particuliers=particuliers,
+                           url_retour=url_retour)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -302,3 +416,4 @@ def supprimer_paiement(paiement_id):
     security_log('paiement_supprime', paiement=paiement_id, eleve=eleve_id, montant=montant)
     flash_msg('Paiement supprimé.', 'تم حذف الدفعة.', ecole, 'info')
     return redirect(url_for('paiements.voir_paiements', eleve_id=eleve_id))
+

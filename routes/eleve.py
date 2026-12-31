@@ -7,6 +7,9 @@ from flask import (Blueprint, render_template, request, redirect,
 from models import db, Classe, Eleve, Note, Ecole, MatriculeUsed
 from utils import login_required
 from security import clean_text, like_escape, preparer_image, security_log
+from import_eleves import (CHAMPS, TAILLE_MAX, FichierRefuse, analyser, deballer,
+                           detecter_entete, deviner_colonnes, deviner_ordre, emballer,
+                           lire_fichier)
 from datetime import date, datetime
 import re
 import uuid
@@ -376,6 +379,148 @@ def add_eleve_ar(classe_id):
 
 
 # ─────────────────────────────────────────────
+#  IMPORT D'UNE LISTE (Excel / CSV) — lecture du fichier : voir import_eleves.py
+#  1) envoi du fichier  2) vérification des colonnes et aperçu  3) enregistrement
+# ─────────────────────────────────────────────
+
+MSG_IMPORT = {
+    'fr': {
+        'format':    "Format non reconnu. Envoyez un fichier Excel (.xlsx ou .xls) ou CSV.",
+        'taille':    "Fichier trop lourd (5 Mo maximum).",
+        'vide':      "Ce fichier est vide.",
+        'lignes':    "Trop de lignes : 1000 élèves maximum par feuille.",
+        'illisible': "Fichier illisible. Ouvrez-le dans Excel, enregistrez-le en .xlsx, puis réessayez.",
+        'rien':      "Aucun élève à importer.",
+        'importe':   "{n} élève(s) importé(s) dans {classe}.",
+    },
+    'ar': {
+        'format':    "صيغة غير معروفة. أرسل ملف Excel (.xlsx أو .xls) أو CSV.",
+        'taille':    "الملف كبير جداً (5 ميغابايت كحد أقصى).",
+        'vide':      "هذا الملف فارغ.",
+        'lignes':    "عدد الأسطر كبير جداً: 1000 تلميذ كحد أقصى لكل ورقة.",
+        'illisible': "تعذرت قراءة الملف. افتحه في Excel واحفظه بصيغة .xlsx ثم أعد المحاولة.",
+        'rien':      "لا يوجد تلاميذ للاستيراد.",
+        'importe':   "تم استيراد {n} تلميذ(ة) إلى {classe}.",
+    },
+}
+
+
+def _matricules_pris(ecole_id):
+    """Tous les matricules déjà attribués dans l'école (archives comprises)."""
+    pris = {r[0] for r in db.session.query(MatriculeUsed.matricule).filter_by(ecole_id=ecole_id)}
+    pris |= {r[0] for r in db.session.query(Eleve.matricule).join(Classe)
+                                     .filter(Classe.ecole_id == ecole_id)}
+    return pris
+
+
+def _enregistrer_import(classe, lignes, pris):
+    """Ajoute tous les élèves en UNE transaction (tout ou rien)."""
+    pris = pris | {l['matricule'] for l in lignes if l['matricule']}
+    suivant = int(generate_matricule(classe.ecole_id))
+    for l in lignes:
+        mat = l['matricule']
+        if not mat:
+            while str(suivant) in pris:
+                suivant += 1
+            mat = str(suivant)
+            pris.add(mat)
+        db.session.add(Eleve(
+            prenom=clean_text(l['prenom'], 100), nom=clean_text(l['nom'], 100), matricule=mat,
+            date_naissance=l['date_naissance'], sexe=l['sexe'],
+            tuteur=clean_text(l['tuteur'], 150) or None,
+            telephone_tuteur=clean_text(l['telephone'], 30) or None,
+            classe_id=classe.id, archive=False))
+        db.session.add(MatriculeUsed(matricule=mat, ecole_id=classe.ecole_id))
+    db.session.commit()
+
+
+@eleve_bp.route('/importer_eleves/<int:classe_id>', methods=['GET', 'POST'])
+@login_required
+def importer_eleves(classe_id):
+    lang   = request.args.get('lang') if request.args.get('lang') in ('fr', 'ar') else _langue_courante()
+    m      = MSG_IMPORT[lang]
+    classe = Classe.query.get_or_404(classe_id)
+    if classe.ecole_id != session['ecole_id']:
+        flash(MSG[lang]['non_autorise'], 'error')
+        return redirect(url_for('main.dashboard_ar' if lang == 'ar' else 'main.dashboard'))
+
+    liste = url_for('eleve.add_eleve_ar' if lang == 'ar' else 'eleve.add_eleve', classe_id=classe_id)
+    ctx   = dict(classe=classe, lang=lang, url_liste=liste)
+    if request.method == 'GET':
+        return render_template('importer_eleves.html', **ctx)
+
+    form, etape = request.form, request.form.get('etape')
+    try:
+        if etape == 'fichier':
+            f = request.files.get('fichier')
+            feuilles = lire_fichier(f.filename if f else '', f.read(TAILLE_MAX + 1) if f else b'')
+            # Une feuille par classe : on propose celle qui porte le nom de la classe
+            idx = next((i for i, x in enumerate(feuilles)
+                        if x['nom'].strip().lower() == classe.nom.strip().lower()), 0)
+        else:
+            feuilles = deballer(form.get('donnees'))
+            idx = form.get('feuille', 0, type=int)
+    except FichierRefuse as e:
+        flash(m[str(e)], 'error')
+        return redirect(url_for('eleve.importer_eleves', classe_id=classe_id, lang=lang))
+
+    idx    = idx if 0 <= idx < len(feuilles) else 0
+    lignes = feuilles[idx]['lignes']
+
+    # Nouvelle feuille ou nouvelle ligne de titres : on refait les propositions
+    entete = form.get('entete', type=int)
+    if etape in ('fichier', 'feuille') or entete is None or not -1 <= entete < min(15, len(lignes)):
+        entete = detecter_entete(lignes)
+        proposer = True
+    else:
+        proposer = etape == 'entete'
+    if proposer:
+        colonnes = deviner_colonnes(lignes, entete)
+    else:
+        colonnes = [form.get(f'col_{j}', '') for j in range(len(lignes[0][1]))]
+        colonnes = [c if c in CHAMPS and c not in colonnes[:j] else '' for j, c in enumerate(colonnes)]
+    ordre = form.get('ordre')
+    if proposer or ordre not in ('nom_prenom', 'prenom_nom'):
+        j = colonnes.index('nom_complet') if 'nom_complet' in colonnes else None
+        ordre = deviner_ordre([c[j] for _, c in lignes[entete + 1:] if c[j]]) if j is not None else 'nom_prenom'
+
+    complet = 'nom_complet' in colonnes or ('nom' in colonnes and 'prenom' in colonnes)
+    forcer  = {int(x) for x in form.getlist('forcer') if x.isdigit()} if not proposer else set()
+    pris    = _matricules_pris(classe.ecole_id)
+    existants = [dict(prenom=p, nom=n, date_naissance=d, tuteur=t, ici=cid == classe_id, classe=cn)
+                 for p, n, d, t, cid, cn in
+                 db.session.query(Eleve.prenom, Eleve.nom, Eleve.date_naissance, Eleve.tuteur,
+                                  Eleve.classe_id, Classe.nom)
+                 .join(Classe).filter(Classe.ecole_id == classe.ecole_id, Eleve.archive == False)]  # noqa: E712
+    resultat = analyser(lignes, entete, colonnes, ordre, existants, pris, forcer) if complet else []
+    prets    = [r for r in resultat if r['statut'] == 'ok']
+
+    if etape == 'importer':
+        if not prets:
+            flash(m['rien'], 'warning')
+        else:
+            try:
+                _enregistrer_import(classe, prets, pris)
+                security_log('eleves_importes', classe=classe_id, nb=len(prets))
+                flash(m['importe'].format(n=len(prets), classe=classe.nom), 'success')
+                return redirect(liste)
+            except Exception:
+                db.session.rollback()
+                current_app.logger.exception("Erreur import d'élèves")
+                flash(MSG[lang]['erreur'], 'error')
+
+    return render_template(
+        'importer_eleves.html', **ctx,
+        feuilles=[f['nom'] for f in feuilles], feuille=idx, donnees=emballer(feuilles),
+        lignes=lignes, entete=entete, colonnes=colonnes, ordre=ordre, champs=CHAMPS,
+        complet=complet, resultat=resultat, forcer=forcer, nb_prets=len(prets),
+        nb_doublons=sum(r['statut'] == 'doublon' for r in resultat),
+        nb_erreurs=sum(r['statut'] == 'erreur' for r in resultat),
+        manque={c: sum(not r[c] for r in prets)
+                for c in ('date_naissance', 'sexe', 'tuteur', 'telephone')})
+
+
+# ─────────────────────────────────────────────
 #  ARCHIVES
 # ─────────────────────────────────────────────
 
@@ -475,3 +620,4 @@ def supprimer_archive(eleve_id):
         flash(m['erreur'], 'error')
 
     return redirect(url_for('eleve.archives_eleves'))
+

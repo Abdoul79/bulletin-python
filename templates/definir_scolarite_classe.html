@@ -1,0 +1,143 @@
+{% set T = {
+'fr': {'titre':'Définir la scolarité','retour':'Retour au tableau de bord',
+ 'intro':'Le montant annuel est appliqué à tous les élèves de la classe en une seule fois. Les paiements déjà reçus sont conservés.',
+ 'eleves':'élève(s)','sans':'sans montant','actuel':'Montant actuel','montant':'Montant annuel par élève','ex':'Exemple : 50 000',
+ 'part':'Élèves avec un autre montant','part_sub':'Cochés, ils gardent leur montant (réduction, bourse…). Décochez pour leur donner celui de la classe.',
+ 'paye':'payé','garder':'Garder','bouton':'Appliquer à la classe','vide':"Cette classe n'a pas encore d'élèves. Ajoutez-les d'abord.",
+ 'resume':'{n} élève(s) à {m} FCFA','confirmer':'Appliquer {m} FCFA à {n} élève(s) de cette classe ?','attention':'Montant très bas : vérifiez les zéros.','invalide':'Écrivez un montant, par exemple 50 000'},
+'ar': {'titre':'تحديد الرسوم الدراسية','retour':'العودة إلى لوحة التحكم',
+ 'intro':'يُطبَّق المبلغ السنوي على جميع تلاميذ القسم دفعة واحدة. تبقى المدفوعات السابقة محفوظة.',
+ 'eleves':'تلميذ(ة)','sans':'بدون مبلغ','actuel':'المبلغ الحالي','montant':'المبلغ السنوي لكل تلميذ','ex':'مثال: 50 000',
+ 'part':'تلاميذ لهم مبلغ مختلف','part_sub':'التلميذ المحدد يحتفظ بمبلغه (تخفيض، منحة…). أزل العلامة لإعطائه مبلغ القسم.',
+ 'paye':'مدفوع','garder':'احتفاظ','bouton':'تطبيق على القسم','vide':'لا يوجد تلاميذ في هذا القسم بعد. أضفهم أولاً.',
+ 'resume':'{n} تلميذ(ة) — {m} FCFA','confirmer':'تطبيق {m} FCFA على {n} تلميذ(ة) من هذا القسم؟','attention':'المبلغ منخفض جداً: تحقق من الأصفار.','invalide':'اكتب مبلغاً، مثال: 50 000'}
+}[lang] %}
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ T.titre }} — {{ classe.nom }}</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root { --ink:#0d1117; --cream:#f5f0e8; --gold:#c9a84c; --gold-light:#e8d5a3; --mist:#e8edf2; --muted:#5b6573; --border:#dfe5eb; --vert:#1a6b3c; --rouge:#a61b1b; --jaune:#765700; }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:{{ "'Cairo'" if lang == 'ar' else "'DM Sans'" }},sans-serif; background:var(--cream); color:var(--ink); min-height:100vh; }
+        .navbar { background:var(--cream); border-bottom:1px solid rgba(201,168,76,0.3); padding:12px 32px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+        .brand { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--ink); text-decoration:none; }
+        .brand i { width:34px; height:34px; background:var(--ink); color:var(--gold); border-radius:10px; display:flex; align-items:center; justify-content:center; }
+        .lien { padding:8px 16px; border:1.5px solid var(--border); border-radius:50px; font-size:0.85rem; font-weight:600; color:var(--muted); text-decoration:none; }
+        .lien:hover { border-color:var(--ink); color:var(--ink); }
+        main { max-width:1200px; margin:0 auto; padding:32px 24px 110px; }
+        h1 { font-size:1.8rem; font-weight:700; line-height:1.3; }
+        {% if lang == 'fr' %}h1, h2 { font-family:'DM Serif Display',serif; font-weight:400; }{% endif %}
+        .intro { color:var(--muted); margin:6px 0 24px; max-width:65ch; line-height:1.6; }
+        h2 { font-size:1.25rem; margin-bottom:4px; }
+        .sub { color:var(--muted); font-size:0.88rem; margin-bottom:18px; }
+        .bloc { background:white; border:1px solid var(--border); border-radius:18px; padding:24px; margin-bottom:22px; }
+        .flash { padding:13px 16px; border-radius:12px; margin-bottom:16px; font-size:0.9rem; background:rgba(201,168,76,0.14); color:var(--jaune); }
+        .flash.error { background:#fdecea; color:var(--rouge); } .flash.success { background:#e3f4e9; color:var(--vert); }
+        .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 24px; border-radius:12px; border:none; background:var(--ink); color:var(--cream); font:inherit; font-weight:700; font-size:0.95rem; cursor:pointer; }
+        .btn:hover { background:#1a2332; } .btn:disabled { opacity:0.45; cursor:not-allowed; }
+        .btn.sec { background:var(--mist); color:var(--ink); padding:9px 16px; font-size:0.85rem; }
+        :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+        main { max-width:680px; padding-bottom:48px; }
+        .infos { display:flex; flex-wrap:wrap; gap:6px 22px; color:var(--muted); font-size:0.9rem; margin-bottom:20px; } .infos b { color:var(--ink); }
+        .champ { display:block; font-weight:700; font-size:0.92rem; margin-bottom:8px; }
+        .montant { display:flex; align-items:center; border:1.5px solid #c5ced8; border-radius:12px; padding-inline-end:16px; }
+        .montant:focus-within { border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,168,76,0.18); }
+        .montant input { flex:1; min-width:0; border:none; outline:none; background:none; font:inherit; font-size:1.5rem; font-weight:700; padding:12px 16px; color:var(--ink); }
+        .montant input::placeholder { font-size:1rem; font-weight:400; color:var(--muted); } .montant span { color:var(--muted); font-weight:600; }
+        .alerte { color:var(--jaune); font-size:0.87rem; font-weight:600; margin-top:8px; }
+        .part { margin-top:28px; } .part h2 { margin-bottom:4px; } .part .sub { margin-bottom:10px; line-height:1.55; }
+        .ligne { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--mist); cursor:pointer; }
+        .ligne input { width:19px; height:19px; accent-color:var(--vert); flex-shrink:0; } .ligne span { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; font-size:0.92rem; }
+        .ligne small { color:var(--muted); font-size:0.83rem; text-align:end; } .ligne small b { color:var(--ink); }
+        .fin { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-top:26px; } .fin strong { font-size:0.98rem; }
+        @media (max-width:600px) { .navbar { padding:10px 14px; } main { padding:22px 14px 40px; } .bloc { padding:18px; } h1 { font-size:1.45rem; } .fin .btn { width:100%; } }
+    </style>
+</head>
+<body>
+<nav class="navbar">
+    <a href="{{ url_for('main.dashboard_ar' if lang == 'ar' else 'main.dashboard') }}" class="brand"><i class="bi bi-mortarboard-fill"></i> EduBulletin</a>
+    <a href="{{ url_retour }}" class="lien">{{ T.retour }}</a>
+</nav>
+<main>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}
+    <div class="flash {{ cat }}" role="alert">{{ msg }}</div>
+    {% endfor %}{% endwith %}
+
+    <h1>{{ T.titre }} — {{ classe.nom }}</h1>
+    <p class="intro">{{ T.intro }}</p>
+
+    {% if not nb_eleves %}
+    <div class="bloc">{{ T.vide }}</div>
+    {% else %}
+    <form method="POST" class="bloc" id="fraisForm">
+        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+        <div class="infos">
+            <span>{{ classe.annee_scolaire }}</span>
+            <span><b>{{ nb_eleves }}</b> {{ T.eleves }}</span>
+            {% if nb_sans %}<span><b>{{ nb_sans }}</b> {{ T.sans }}</span>{% endif %}
+            {% if actuel %}<span>{{ T.actuel }} : <b><bdi>{{ actuel }} FCFA</bdi></b></span>{% endif %}
+        </div>
+
+        <label class="champ" for="montant">{{ T.montant }}</label>
+        <div class="montant" dir="ltr">
+            <input type="text" inputmode="numeric" id="montant" name="montant_total" value="{{ actuel }}" placeholder="{{ T.ex }}" autocomplete="off" maxlength="15" required>
+            <span>FCFA</span>
+        </div>
+        <p class="alerte" id="alerte" hidden>{{ T.attention }}</p>
+
+        {% if particuliers %}
+        <section class="part">
+            <h2>{{ T.part }}</h2>
+            <p class="sub">{{ T.part_sub }}</p>
+            {% for p in particuliers %}
+            <label class="ligne">
+                <input type="checkbox" name="garder" value="{{ p.eleve.id }}" checked aria-label="{{ T.garder }} {{ p.eleve.prenom }} {{ p.eleve.nom }}">
+                <span>{{ p.eleve.prenom }} {{ p.eleve.nom }}</span>
+                <small><b><bdi>{{ p.montant }} FCFA</bdi></b><br>{{ T.paye }} : <bdi>{{ p.paye }}</bdi></small>
+            </label>
+            {% endfor %}
+        </section>
+        {% endif %}
+
+        <div class="fin">
+            <strong id="resume" aria-live="polite"></strong>
+            <button class="btn" id="bouton"><i class="bi bi-check-lg"></i> {{ T.bouton }}</button>
+        </div>
+    </form>
+    <script>
+        const T = {{ {'resume':T.resume, 'confirmer':T.confirmer, 'invalide':T.invalide}|tojson }}, NB = {{ nb_eleves }};
+        const champ = document.getElementById('montant'), form = document.getElementById('fraisForm');
+        // chiffres arabes acceptés ; les espaces sont ajoutés tout seuls
+        const chiffres = v => v.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+        const espacer = v => v.replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+        const nombre = () => NB - form.querySelectorAll('[name=garder]:checked').length;
+        const texte = t => t.replace('{m}', espacer(chiffres(champ.value))).replace('{n}', nombre());
+        function maj() {
+            const m = chiffres(champ.value);
+            document.getElementById('resume').textContent = m ? texte(T.resume) : '';
+            document.getElementById('alerte').hidden = !m || Number(m) >= 1000;
+            champ.setCustomValidity(m ? '' : T.invalide);
+        }
+        champ.addEventListener('input', () => {
+            const apres = chiffres(champ.value.slice(champ.selectionStart)).length ? champ.value.slice(champ.selectionStart).replace(/[^\d٠-٩]/g, '').length : 0;
+            champ.value = espacer(chiffres(champ.value));
+            let p = champ.value.length;                       // le curseur reste à sa place
+            for (let n = apres; n > 0 && p > 0; p--) if (/\d/.test(champ.value[p - 1])) n--;
+            champ.setSelectionRange(p, p); maj();
+        });
+        form.addEventListener('change', maj);
+        form.addEventListener('submit', e => {
+            if (!confirm(texte(T.confirmer))) { e.preventDefault(); return; }
+            document.getElementById('bouton').disabled = true;
+        });
+        window.addEventListener('pageshow', () => { document.getElementById('bouton').disabled = false; maj(); });
+    </script>
+    {% endif %}
+</main>
+</body>
+</html>

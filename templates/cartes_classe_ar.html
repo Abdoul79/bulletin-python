@@ -241,24 +241,6 @@ body {
     line-height: 1.5;
 }
 
-/* ===== DRAPEAU ===== */
-.flag-mini {
-    border-collapse: collapse;
-    /* Fix 3 : forcer l'impression des couleurs */
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-.flag-mini td {
-    width: 9px;
-    height: 14px;
-    padding: 0;
-}
-
-.fm-g { background: #228B22 !important; }
-.fm-w { background: #FFFFFF !important; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; }
-.fm-o { background: #FF8C00 !important; }
-
 /* ===== PRINT ===== */
 @media print {
     body {
@@ -301,13 +283,6 @@ body {
     }
 
     .card-foot {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .fm-g,
-    .fm-w,
-    .fm-o {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
@@ -373,14 +348,6 @@ body {
                 {{ classe.annee_scolaire }}<br>
                 {{ ecole.adresse or ecole.ville or '' }}
             </div>
-
-            <table class="flag-mini">
-                <tr>
-                    <td class="fm-g"></td>
-                    <td class="fm-w"></td>
-                    <td class="fm-o"></td>
-                </tr>
-            </table>
         </div>
 
     </div>

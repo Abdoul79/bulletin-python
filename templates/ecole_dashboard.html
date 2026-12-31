@@ -593,6 +593,19 @@
             transform: translateY(-1px);
         }
 
+        /* ── Effectifs de l'école ── */
+        .eff { background:white; border:1px solid var(--border); border-radius:20px; padding:24px 28px; margin-top:32px; }
+        .eff h2 { font-family:'DM Serif Display', serif; font-size:1.3rem; color:var(--ink); margin-bottom:12px; }
+        .eff ul { list-style:none; margin:0; padding:0; columns:300px 2; column-gap:44px; }
+        .eff li { display:flex; align-items:center; gap:12px; padding:9px 0; break-inside:avoid; font-size:0.9rem; color:var(--ink); }
+        .eff-nom { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; }
+        .eff-nom small { font-weight:400; color:var(--text-muted); }
+        .eff-barre { width:38%; height:7px; border-radius:50px; background:var(--mist); overflow:hidden; flex-shrink:0; }
+        .eff-barre i { display:block; height:100%; border-radius:50px; background:var(--gold); }
+        .eff li b { min-width:34px; text-align:end; font-size:1rem; font-variant-numeric:tabular-nums; }
+        .eff-total { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-top:12px; padding-top:14px; border-top:2px solid var(--ink); font-weight:700; color:var(--ink); }
+        .eff-total b { font-size:1.7rem; line-height:1; font-variant-numeric:tabular-nums; }
+
         /* ── Responsive ── */
         @media (max-width: 768px) {
             .navbar { padding: 0 20px; }
@@ -779,10 +792,38 @@
                     <a href="{{ url_for('paiements.paiements_classe', classe_id=classe.id) }}" class="action-btn pay">
                         <i class="bi bi-cash-coin"></i> Paiements scolarité
                     </a>
+                    <!-- Frais de scolarité : un seul montant pour toute la classe -->
+                    <a href="{{ url_for('paiements.definir_scolarite_classe', classe_id=classe.id, lang='fr') }}" class="action-btn success">
+                        <i class="bi bi-tags-fill"></i> Définir scolarité
+                    </a>
                 </div>
             </div>
             {% endfor %}
         </div>
+
+        {# Effectifs : élèves actifs (hors archives), comptés dans main.py avec les pastilles de scolarité #}
+        {% if impayes is defined %}
+        {% set ns = namespace(total=0, max=1) %}
+        {% for c in classes %}
+            {% set n = impayes.get(c.id, {}).get('total', 0) %}
+            {% set ns.total = ns.total + n %}{% if n > ns.max %}{% set ns.max = n %}{% endif %}
+        {% endfor %}
+        {% set annees = classes | map(attribute='annee_scolaire') | unique | list %}
+        <section class="eff">
+            <h2>Élèves par classe</h2>
+            <ul>
+                {% for c in classes %}
+                {% set n = impayes.get(c.id, {}).get('total', 0) %}
+                <li>
+                    <span class="eff-nom">{{ c.nom }}{% if annees|length > 1 %} <small>{{ c.annee_scolaire }}</small>{% endif %}</span>
+                    <span class="eff-barre" aria-hidden="true"><i style="width:{{ (n * 100 / ns.max) | round(1) }}%"></i></span>
+                    <b>{{ n }}</b>
+                </li>
+                {% endfor %}
+            </ul>
+            <div class="eff-total"><span>Total des élèves enregistrés</span><b>{{ ns.total }}</b></div>
+        </section>
+        {% endif %}
 
     {% else %}
         <!-- Empty state -->
